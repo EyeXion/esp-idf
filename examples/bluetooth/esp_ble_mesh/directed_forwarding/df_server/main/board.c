@@ -8,76 +8,59 @@
  */
 
 #include <stdio.h>
-#include <string.h>
 
 #include "driver/gpio.h"
 #include "esp_log.h"
-#include "board.h"
-#include "esp_timer.h"
-#include "lightbulb.h"
-#include "iot_button.h"
 
-#include "mesh/adapter.h"
+#include "iot_button.h"
+#include "board.h"
 
 #define TAG "BOARD"
+
+#define BUTTON_IO_NUM           0
 #define BUTTON_ACTIVE_LEVEL     0
 
-esp_timer_handle_t led_timer_hdl;
+//extern void example_ble_mesh_send_gen_onoff_set(void);
 
-void board_led_operation(uint8_t r, uint8_t g, uint8_t b)
+struct _led_state led_state[3] = {
+    { LED_OFF, LED_OFF, LED_R, "red"   },
+    { LED_OFF, LED_OFF, LED_G, "green" },
+    { LED_OFF, LED_OFF, LED_B, "blue"  },
+};
+
+void board_led_operation(uint8_t pin, uint8_t onoff)
 {
-    ws2812_set_rgb_channel(r, g, b);
-}
-
-static void led_timer_callback(void* arg)
-{
-    board_led_operation(0,0,0);
-}
-
-static void esp_led_timer_init(void)
-{
-    const esp_timer_create_args_t led_timer_args = {
-        .callback = &led_timer_callback,
-        .arg = NULL,
-        .name = "led timer",
-    };
-
-    ESP_ERROR_CHECK(esp_timer_create(&led_timer_args, &led_timer_hdl));
-}
-
-void board_led_operation_auto_close(uint8_t r, uint8_t g, uint8_t b, uint32_t ms)
-{
-    esp_timer_stop(led_timer_hdl);
-    board_led_operation(r,g,b);
-    esp_timer_start_once(led_timer_hdl, ms * 1000);
+    for (int i = 0; i < ARRAY_SIZE(led_state); i++) {
+        if (led_state[i].pin != pin) {
+            continue;
+        }
+        if (onoff == led_state[i].previous) {
+            ESP_LOGW(TAG, "led %s is already %s",
+                led_state[i].name, (onoff ? "on" : "off"));
+            return;
+        }
+        gpio_set_level(pin, onoff);
+        led_state[i].previous = onoff;
+        return;
+    }
+    ESP_LOGE(TAG, "LED is not found!");
 }
 
 static void board_led_init(void)
 {
-    lightbulb_config_t config = {
-        .type = DRIVER_WS2812,
-        .driver_conf.ws2812.led_num = 3,
-        .driver_conf.ws2812.ctrl_io = 8,
-        .capability.enable_fades = true,
-        .capability.fades_ms = 800,
-        .capability.enable_status_storage = false,
-        .capability.mode_mask = COLOR_MODE,
-        .capability.storage_cb = NULL,
-        .external_limit = NULL,
-        .gamma_conf = NULL,
-        .init_status.mode = WORK_COLOR,
-        .init_status.on = false,
-        .init_status.hue = 0,
-        .init_status.saturation = 100,
-        .init_status.value = 100,
-    };
-    lightbulb_init(&config);
-    esp_led_timer_init();
+    for (int i = 0; i < ARRAY_SIZE(led_state); i++) {
+        gpio_reset_pin(led_state[i].pin);
+        gpio_set_direction(led_state[i].pin, GPIO_MODE_OUTPUT);
+        gpio_set_level(led_state[i].pin, LED_OFF);
+        led_state[i].previous = LED_OFF;
+    }
 }
 
 static void button_tap_cb(void* arg)
 {
     ESP_LOGI(TAG, "tap cb (%s)", (char *)arg);
+
+    //example_ble_mesh_send_gen_onoff_set();
 }
 
 static void board_button_init(void)
