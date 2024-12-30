@@ -37,12 +37,6 @@ static void event_handler(void *arg, esp_event_base_t event_base,
 }
 
 static void generate_web_page_header(void) {
-  // Get BD Addr and Unicast addr header
-  char bd_addr_fs[] = "<h1>BD_ADDR : %s</h1>";
-  int bd_addr_len = strlen(bd_addr_fs) + strlen(bd_addr);
-  char bd_addr_html[bd_addr_len + 1];
-  snprintf(bd_addr_html, bd_addr_len + 1, bd_addr_fs, bd_addr);
-
   // Get unicast addr
   char unicast_addr_fs[] = "<h1>UNICAST ADDR : 0x%04X</h1>";
   int unicast_addr_len = strlen(unicast_addr_fs) + 4;
@@ -84,21 +78,34 @@ static void generate_web_page_header(void) {
       "placeholder='AA:BB:CC:DD:EE:FF' required "
       "pattern='^([0-9A-Fa-f]{2}[:]){5}([0-9A-Fa-f]{2})$' title='Enter a "
       "valid BDA address format (AA:BB:CC:DD:EE:FF)'><input type='submit' "
-      "value='ADD TO "
-      "WHITELIST'></form><form action='/reset_wl' method='get'><input "
-      "type='submit' value='RESET WHITELIST'></form>";
+      "value='ADD TO WHITELIST'></form>";
+
+  // Auto-provisioning form
+  char topology_form[] =
+      "<form action='/topology' method='GET'>"
+      "<label for='type'>Topology:</label>"
+      "    <label>"
+      "        <input type='radio' name='type' value='0' required>"
+      "        LINEAR"
+      "    </label>"
+      "    <label>"
+      "        <input type='radio' name='type' value='1'>"
+      "        GRID"
+      "    </label>"
+      "    <button type='submit'>Submit topology</button>"
+      "</form>";
 
   // assemble
-  int web_page_header_len = strlen(bd_addr_html) + strlen(unicast_addr_html) +
-                            strlen(seq_num_form) + strlen(provisioning_form) +
-                            strlen(onoff_form) + strlen(wl_form);
+  int web_page_header_len = strlen(unicast_addr_html) + strlen(seq_num_form) +
+                            strlen(provisioning_form) + strlen(onoff_form) +
+                            strlen(wl_form) + strlen(topology_form);
   if (web_page_header == NULL) {
     web_page_header = (char *)malloc(web_page_header_len + 1);
   }
 
   snprintf(web_page_header, web_page_header_len + 1, "%s%s%s%s%s%s",
-           bd_addr_html, unicast_addr_html, provisioning_form, seq_num_form,
-           onoff_form, wl_form);
+           unicast_addr_html, provisioning_form, seq_num_form, onoff_form,
+           wl_form, topology_form);
 }
 
 static char *get_main_page(void) {
@@ -111,14 +118,14 @@ static char *get_main_page(void) {
   size_t size = 1024; // Initial buffer size
   char *fw_html = malloc(size);
   strcpy(fw_html, "<table border=\"1\">");
-  strcat(fw_html,
-         "<tr><th>Path Origin</th><th>Origin Length</th><th>Path "
-         "Target</th><th>Target Length</th><th>Backward Path "
-         "Validated</th><th>Forward Number</th><th>Lane "
-         "Counter</th><th>Dependent Origin</th><th>Dependent Target</th></tr>");
+  strcat(fw_html, "<tr><th>Path Origin</th><th>Origin Length</th><th>Path "
+                  "Target</th><th>Target Length</th><th>Backward Path "
+                  "Validated</th><th>Forward Number</th><th>Lane "
+                  "Counter</th></tr>");
 
   forwarding_table_t *current = fw_table;
   while (current != NULL) {
+    /*
     // Format a new row for the current entry
     // Generate list of dependent nodes
     size_t size_dep_origin = 128;
@@ -160,20 +167,20 @@ static char *get_main_page(void) {
     }
 
     strcat(dep_target_html, "</ul>");
-
+    */
     char row[512]; // Temporary buffer for each row
     snprintf(row, sizeof(row),
              "<tr><td>0x%04X</td><td>%u</td><td>0x%04X</td><td>%u</td><td>%u</"
-             "td><td>%u</td><td>%u</td><td>%s</td><td>%s</td></tr>",
+             "td><td>%u</td><td>%u</td></tr>",
              current->entry.path_origin.range_start,
              current->entry.path_origin.range_length,
              current->entry.path_target.range_start,
              current->entry.path_target.range_length,
              current->entry.bw_path_validate, current->entry.forward_number,
-             current->entry.lane_counter, dep_origin_html, dep_target_html);
+             current->entry.lane_counter);
 
-    free(dep_target_html);
-    free(dep_origin_html);
+    // free(dep_target_html);
+    // free(dep_origin_html);
 
     // Check if we need to expand the HTML buffer
     if (strlen(fw_html) + strlen(row) >= size) {
@@ -191,11 +198,15 @@ static char *get_main_page(void) {
   size_t size_wl = 128;
   char *wl_html = malloc(size_wl);
   strcpy(wl_html, "<table border=\"1\">");
-  strcat(wl_html, "<tr><th>WHITELIST</th></tr>");
+  strcat(wl_html, "<tr><th>WHITELIST <a "
+                  "href='/reset_wl'><button>RESET</button></a></th></tr>");
 
   for (int i = 0; i < bda_whitelist_len; i++) {
-    char row[128]; // Temporary buffer for each row
-    snprintf(row, sizeof(row), "<tr><td>%s</td></tr>", bda_whitelist[i]);
+    char row[256]; // Temporary buffer for each row
+    snprintf(row, sizeof(row),
+             "<tr><td>%s</td><td><a "
+             "href='/remove_wl?index=%d'><button>X</button></a></td></tr>",
+             bda_whitelist[i], i);
     // Check if we need to expand the HTML buffer
     if (strlen(wl_html) + strlen(row) >= size_wl) {
       size_wl *= 2; // Double the size
@@ -227,16 +238,51 @@ static char *get_main_page(void) {
 
   strcat(msgs_html, "</table>"); // Close the table tag
 
+  // Reachable nodes
+  size_t size_reach = 128;
+  char *reach_html = malloc(size_reach);
+  strcpy(reach_html, "<table border=\"1\">");
+  strcat(reach_html, "<tr><th>ADDRESSES <a "
+                     "href='/reset_reachable'><button>RESET</button></a></"
+                     "th><th>IS_REACHABLE</th></tr>");
+
+  int total_reachable = 0;
+  for (int i = 0; i < table->size; i++) {
+    char row[64]; // Temporary buffer for each row
+    if (table->entries[i].reachable) {
+      total_reachable++;
+    }
+    snprintf(row, sizeof(row), "<tr><td>0x%x</td><td>%d</td></tr>",
+             table->entries[i].address, table->entries[i].reachable);
+    // Check if we need to expand the HTML buffer
+    if (strlen(reach_html) + strlen(row) >= size_reach) {
+      size_reach *= 2; // Double the size
+      reach_html = realloc(reach_html, size_reach);
+    }
+
+    strcat(reach_html, row); // Append the new row to the HTML string
+  }
+
+  size_reach += 128;
+  reach_html = realloc(reach_html, size_reach);
+
+  strcat(reach_html, "</table>"); // Close the table tag
+  char total_reach[64];
+  snprintf(total_reach, sizeof(total_reach), "TOTAL : %d, REACHABLE : %d",
+           table->size, total_reachable);
+  strcat(reach_html, total_reach);
+
   // assemble final response
   int resp_html_len = strlen(web_page_header) + strlen(fw_html) +
-                      strlen(wl_html) + strlen(msgs_html);
+                      strlen(wl_html) + strlen(msgs_html) + strlen(reach_html);
   char *resp_html = (char *)malloc(resp_html_len + 1);
-  snprintf(resp_html, resp_html_len + 1, "%s%s%s%s", web_page_header, wl_html,
-           fw_html, msgs_html);
+  snprintf(resp_html, resp_html_len + 1, "%s%s%s%s%s", web_page_header, wl_html,
+           fw_html, msgs_html, reach_html);
 
   free(fw_html);
   free(wl_html);
   free(msgs_html);
+  free(reach_html);
   return resp_html;
 }
 
@@ -335,6 +381,7 @@ static const httpd_uri_t hello = {.uri = "/hello",
                                   /* Let's pass response string in user
                                    * context to demonstrate it's usage */
                                   .user_ctx = "Hello World!"};
+
 /* An HTTP GET handler */
 static esp_err_t provision_get_handler(httpd_req_t *req) {
   char *buf;
@@ -378,6 +425,72 @@ static const httpd_uri_t provision = {.uri = "/provision",
                                       /* Let's pass response string in user
                                        * context to demonstrate it's usage */
                                       .user_ctx = "Hello World!"};
+
+/* An HTTP GET handler */
+static esp_err_t reset_reachable_get_handler(httpd_req_t *req) {
+  reset_address_table();
+
+  ESP_LOGI(TAG, "Redirecting to hello page after reset reachable");
+  httpd_resp_set_status(req, "302 Temporary Redirect");
+  // Redirect to the "/" root directory
+  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_send(req, "Redirect to hello page after reset reachable sent",
+                  HTTPD_RESP_USE_STRLEN);
+
+  return ESP_OK;
+}
+
+static const httpd_uri_t reset_reachable = {
+    .uri = "/reset_reachable",
+    .method = HTTP_GET,
+    .handler = reset_reachable_get_handler,
+    /* Let's pass response string in user
+     * context to demonstrate it's usage */
+    .user_ctx = "Hello World!"};
+
+/* An HTTP GET handler */
+static esp_err_t topology_get_handler(httpd_req_t *req) {
+  char *buf;
+  size_t buf_len;
+
+  /* Read URL query string length and allocate memory for length + 1,
+   * extra byte for null termination */
+
+  topology_t type = 0;
+  buf_len = httpd_req_get_url_query_len(req) + 1;
+  if (buf_len > 1) {
+    buf = malloc(buf_len);
+    if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
+      ESP_LOGI(TAG, "Found URL query => %s", buf);
+      char param[32];
+      /* Get value of expected key from query string */
+      if (httpd_query_key_value(buf, "type", param, sizeof(param)) == ESP_OK) {
+        ESP_LOGI(TAG, "Found URL query parameter => type=%s", param);
+        type = (uint8_t)strtol(param, NULL, 10);
+      }
+    }
+    free(buf);
+  }
+
+  ble_mesh_set_topology(type);
+
+  ESP_LOGI(TAG, "Redirecting to hello page after topology");
+  httpd_resp_set_status(req, "302 Temporary Redirect");
+  // Redirect to the "/" root directory
+  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_send(req, "Redirect to hello page after topolgy",
+                  HTTPD_RESP_USE_STRLEN);
+
+  return ESP_OK;
+}
+
+static const httpd_uri_t topology = {.uri = "/topology",
+                                     .method = HTTP_GET,
+                                     .handler = topology_get_handler,
+                                     /* Let's pass response string in user
+                                      * context to demonstrate it's usage */
+                                     .user_ctx = "Hello World!"};
+
 /* An HTTP GET handler */
 static esp_err_t seqnum_get_handler(httpd_req_t *req) {
   char *buf;
@@ -555,6 +668,47 @@ static const httpd_uri_t add_wl = {.uri = "/add_wl",
                                    .user_ctx = 0};
 
 /* An HTTP GET handler */
+static esp_err_t remove_wl_get_handler(httpd_req_t *req) {
+  char *buf;
+  size_t buf_len;
+
+  /* Read URL query string length and allocate memory for length + 1,
+   * extra byte for null termination */
+  uint16_t index = 1024;
+  buf_len = httpd_req_get_url_query_len(req) + 1;
+  if (buf_len > 1) {
+    buf = malloc(buf_len);
+    if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
+      ESP_LOGI(TAG, "Found URL query => %s", buf);
+      char param[4];
+      /* Get value of expected key from query string */
+      if (httpd_query_key_value(buf, "index", param, sizeof(param)) == ESP_OK) {
+        ESP_LOGI(TAG, "Found URL query parameter => index=%s", param);
+        index = (uint16_t)strtol(param, NULL, 10);
+      }
+    }
+    free(buf);
+  }
+  remove_whitelist(index);
+
+  ESP_LOGI(TAG, "Redirecting to hello page after remove_wl");
+  httpd_resp_set_status(req, "302 Temporary Redirect");
+  // Redirect to the "/" root directory
+  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_send(req, "Redirect to hello page after remove_wl",
+                  HTTPD_RESP_USE_STRLEN);
+
+  return ESP_OK;
+}
+
+static const httpd_uri_t remove_wl = {.uri = "/remove_wl",
+                                      .method = HTTP_GET,
+                                      .handler = remove_wl_get_handler,
+                                      /* Let's pass response string in user
+                                       * context to demonstrate it's usage */
+                                      .user_ctx = 0};
+
+/* An HTTP GET handler */
 static esp_err_t reset_wl_get_handler(httpd_req_t *req) {
   reset_whitelist();
 
@@ -640,6 +794,7 @@ esp_err_t http_404_error_handler(httpd_req_t *req, httpd_err_code_t err) {
 httpd_handle_t start_webserver(void) {
   httpd_handle_t server = NULL;
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  config.max_uri_handlers = 15;
 
   // Start the httpd server
   ESP_LOGI(TAG, "Starting server on port: '%d'", config.server_port);
@@ -651,9 +806,12 @@ httpd_handle_t start_webserver(void) {
     httpd_register_uri_handler(server, &onoff_df);
     httpd_register_uri_handler(server, &onoff_mf);
     httpd_register_uri_handler(server, &add_wl);
+    httpd_register_uri_handler(server, &remove_wl);
     httpd_register_uri_handler(server, &reset_wl);
     httpd_register_uri_handler(server, &provision);
     httpd_register_uri_handler(server, &seqnumset);
+    httpd_register_uri_handler(server, &topology);
+    httpd_register_uri_handler(server, &reset_reachable);
     return server;
   }
 

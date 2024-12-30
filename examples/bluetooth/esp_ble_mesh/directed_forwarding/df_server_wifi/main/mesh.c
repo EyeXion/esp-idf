@@ -14,8 +14,12 @@ static uint8_t app_key[16] = {0x63, 0x96, 0x47, 0x71, 0x73, 0x4f, 0xbd, 0x76,
                               0xe3, 0xb4, 0x05, 0x19, 0xd1, 0xd9, 0x4a, 0x48};
 static uint8_t tid = 0;
 
-char bda_whitelist[10][18];
+char bda_whitelist[15][18];
 int bda_whitelist_len = 0;
+
+// List of addresses reachable by the device (launch test in web view)
+int *reachable_addresses = NULL;
+int reachable_count = 0;
 
 // Last 20 messages received/sent in the generic onoff model
 char *onoff_msgs[20];
@@ -24,14 +28,16 @@ int onoff_msgs_len = 0;
 // Our forwarding table for the web server, since we cant access the real one
 forwarding_table_t *fw_table = NULL;
 
+address_table_t *table;
+
 // Configure GEN_ONOFF Client
 static esp_ble_mesh_client_t onoff_client;
 
 static esp_ble_mesh_cfg_srv_t config_server = {
     /* 3 transmissions with 20ms interval */
-    .net_transmit = ESP_BLE_MESH_TRANSMIT(2, 20),
+    .net_transmit = ESP_BLE_MESH_TRANSMIT(3, 20),
     .relay = ESP_BLE_MESH_RELAY_ENABLED,
-    .relay_retransmit = ESP_BLE_MESH_TRANSMIT(2, 20),
+    .relay_retransmit = ESP_BLE_MESH_TRANSMIT(3, 20),
     .beacon = ESP_BLE_MESH_BEACON_ENABLED,
 #if defined(CONFIG_BLE_MESH_GATT_PROXY_SERVER)
     .gatt_proxy = ESP_BLE_MESH_GATT_PROXY_ENABLED,
@@ -43,13 +49,13 @@ static esp_ble_mesh_cfg_srv_t config_server = {
 #else
     .friend_state = ESP_BLE_MESH_FRIEND_NOT_SUPPORTED,
 #endif
-    .default_ttl = 7,
+    .default_ttl = 127,
 };
 
 #if CONFIG_BLE_MESH_DF_SRV
 static esp_ble_mesh_df_srv_t directed_forwarding_server = {
-    .directed_net_transmit = ESP_BLE_MESH_TRANSMIT(1, 100),
-    .directed_relay_retransmit = ESP_BLE_MESH_TRANSMIT(2, 100),
+    .directed_net_transmit = ESP_BLE_MESH_TRANSMIT(2, 100),
+    .directed_relay_retransmit = ESP_BLE_MESH_TRANSMIT(3, 100),
     .default_rssi_threshold = (-89),
     .rssi_margin = 1,
     .directed_node_paths = 20,
@@ -68,8 +74,8 @@ static esp_ble_mesh_df_srv_t directed_forwarding_server = {
     .path_disc_retry_interval = 10,
     .path_disc_interval = ESP_BLE_MESH_PATH_DISC_INTERVAL_5_SEC,
     .lane_disc_guard_interval = ESP_BLE_MESH_LANE_DISC_GUARD_INTERVAL_2_SEC,
-    .directed_ctl_net_transmit = ESP_BLE_MESH_TRANSMIT(1, 100),
-    .directed_ctl_relay_retransmit = ESP_BLE_MESH_TRANSMIT(2, 100),
+    .directed_ctl_net_transmit = ESP_BLE_MESH_TRANSMIT(2, 100),
+    .directed_ctl_relay_retransmit = ESP_BLE_MESH_TRANSMIT(3, 100),
 };
 #endif
 
@@ -92,7 +98,7 @@ static esp_ble_mesh_model_t root_models[] = {
 };
 
 static esp_ble_mesh_model_op_t vnd_op[] = {
-    ESP_BLE_MESH_MODEL_OP(ESP_BLE_MESH_VND_MODEL_OP_SET, 2),
+    ESP_BLE_MESH_MODEL_OP(ESP_BLE_MESH_VND_MODEL_OP_SEND, 2),
     ESP_BLE_MESH_MODEL_OP_END,
 };
 
@@ -124,6 +130,60 @@ static esp_ble_mesh_prov_t provision = {
     .output_actions = 0,
 #endif
 };
+
+// Reachable addresses test functions
+
+// Function to initialize the address table
+void init_addr_table() {
+  table->size = 0;
+  table->capacity = 4;
+  table->entries = malloc(table->capacity * sizeof(address_entry_t));
+}
+
+// Function to resize the address table if it's full
+void resize_addr_table() {
+  table->capacity *= 2;
+  table->entries =
+      realloc(table->entries, table->capacity * sizeof(address_entry_t));
+}
+
+// Function to add a new address or update its reachable status
+void update_address_table(uint16_t address, bool reachable) {
+  // Check if the address already exists
+  for (int i = 0; i < table->size; i++) {
+    if (table->entries[i].address == address) {
+      // Update the reachable field
+      table->entries[i].reachable = reachable;
+      return;
+    }
+  }
+
+  // If the address is not found, add a new entry
+  if (table->size == table->capacity) {
+    resize_addr_table();
+  }
+
+  table->entries[table->size].address = address;
+  table->entries[table->size].reachable = reachable;
+  table->size++;
+}
+
+// Function to list all reachable addresses
+void list_reachable_addresses() {
+  for (int i = 0; i < table->size; i++) {
+    if (table->entries[i].reachable) {
+      ESP_LOGI(TAG, "0x%04X\n", table->entries[i].address);
+    }
+  }
+}
+
+void reset_address_table() {
+  free(table->entries);
+  table->entries = NULL;
+  table->size = 0;
+  table->capacity = 0;
+  init_addr_table();
+}
 
 // Forwarding table list functions
 
@@ -414,11 +474,50 @@ example_ble_mesh_provisioning_cb(esp_ble_mesh_prov_cb_event_t event,
   }
 }
 
+static void example_ble_mesh_generic_client_cb(
+    esp_ble_mesh_generic_client_cb_event_t event,
+    esp_ble_mesh_generic_client_cb_param_t *param) {
+  ESP_LOGI(TAG,
+           "Generic client, event %u, error code %d, opcode is 0x%04" PRIx32,
+           event, param->error_code, param->params->opcode);
+
+  switch (event) {
+  case ESP_BLE_MESH_GENERIC_CLIENT_GET_STATE_EVT:
+    ESP_LOGI(TAG, "ESP_BLE_MESH_GENERIC_CLIENT_GET_STATE_EVT");
+    if (param->params->opcode == ESP_BLE_MESH_MODEL_OP_GEN_ONOFF_GET) {
+      ESP_LOGI(TAG, "ESP_BLE_MESH_MODEL_OP_GEN_ONOFF_GET, onoff %d",
+               param->status_cb.onoff_status.present_onoff);
+    }
+    break;
+  case ESP_BLE_MESH_GENERIC_CLIENT_SET_STATE_EVT:
+    ESP_LOGI(TAG, "ESP_BLE_MESH_GENERIC_CLIENT_SET_STATE_EVT");
+    if (param->params->opcode == ESP_BLE_MESH_MODEL_OP_GEN_ONOFF_SET) {
+      ESP_LOGI(TAG, "ESP_BLE_MESH_MODEL_OP_GEN_ONOFF_SET, onoff %d",
+               param->status_cb.onoff_status.present_onoff);
+      uint16_t src_addr = param->params->ctx.addr;
+      ESP_LOGW(TAG, "NODE 0x%x IS REACHABLE", src_addr);
+      update_address_table(src_addr, true);
+      list_reachable_addresses();
+    }
+    break;
+  case ESP_BLE_MESH_GENERIC_CLIENT_PUBLISH_EVT:
+    ESP_LOGI(TAG, "ESP_BLE_MESH_GENERIC_CLIENT_PUBLISH_EVT");
+    break;
+  case ESP_BLE_MESH_GENERIC_CLIENT_TIMEOUT_EVT:
+    ESP_LOGI(TAG, "ESP_BLE_MESH_GENERIC_CLIENT_TIMEOUT_EVT");
+    break;
+  default:
+    break;
+  }
+}
+
 static void example_ble_mesh_generic_server_cb(
     esp_ble_mesh_generic_server_cb_event_t event,
     esp_ble_mesh_generic_server_cb_param_t *param) {
   esp_ble_mesh_gen_onoff_srv_t *srv;
-  ESP_LOGI(TAG, "event 0x%02x, opcode 0x%04" PRIx32 ", src 0x%04x, dst 0x%04x",
+  ESP_LOGI(TAG,
+           "event server 0x%02x, opcode 0x%04" PRIx32
+           ", src 0x%04x, dst 0x%04x",
            event, param->ctx.recv_op, param->ctx.addr, param->ctx.recv_dst);
 
   switch (event) {
@@ -575,10 +674,13 @@ void example_ble_mesh_send_gen_onoff_set(uint8_t by_df, uint16_t unicast,
   esp_err_t err = ESP_OK;
 
   example_ble_mesh_set_msg_common(&common, unicast, onoff_client.model,
-                                  ESP_BLE_MESH_MODEL_OP_GEN_ONOFF_SET_UNACK);
+                                  ESP_BLE_MESH_MODEL_OP_GEN_ONOFF_SET);
 
   if (by_df) {
     common.ctx.send_tag |= ESP_BLE_MESH_TAG_USE_DIRECTED;
+    if (unicast != 0xFFFF) {
+      update_address_table(unicast, 0);
+    }
   }
 
   ESP_LOGI(TAG, "Will send a message to node(0x%04x) with %s", unicast,
@@ -591,7 +693,7 @@ void example_ble_mesh_send_gen_onoff_set(uint8_t by_df, uint16_t unicast,
 
   err = esp_ble_mesh_generic_client_set_state(&common, &set);
   if (err) {
-    ESP_LOGE(TAG, "Send Generic OnOff Set Unack failed");
+    ESP_LOGE(TAG, "Send Generic OnOff Set failed");
     return;
   }
 }
@@ -610,8 +712,26 @@ void update_whitelist(char remote_bda[18]) {
   bt_mesh_test_stop_scanning();
   memcpy(wl.remote_bda, addr, 6);
   bt_mesh_test_update_white_list(&wl);
-  if (bda_whitelist_len < 10) {
+  if (bda_whitelist_len < 15) {
     memcpy(bda_whitelist[bda_whitelist_len], remote_bda, 18);
+    bda_whitelist_len += 1;
+  }
+  bt_mesh_test_start_scanning(true);
+}
+
+void update_whitelist_int(uint8_t remote_bda[6]) {
+  struct bt_mesh_white_list wl;
+  wl.add_remove = BLE_MESH_WHITELIST_ADD;
+  wl.addr_type = BLE_MESH_ADDR_PUBLIC;
+  wl.update_wl_comp_cb = NULL;
+
+  bt_mesh_test_stop_scanning();
+  memcpy(wl.remote_bda, remote_bda, 6);
+  bt_mesh_test_update_white_list(&wl);
+  if (bda_whitelist_len < 15) {
+    snprintf(bda_whitelist[bda_whitelist_len], 18,
+             "%02X:%02X:%02X:%02X:%02X:%02X", remote_bda[0], remote_bda[1],
+             remote_bda[2], remote_bda[3], remote_bda[4], remote_bda[5]);
     bda_whitelist_len += 1;
   }
   bt_mesh_test_start_scanning(true);
@@ -636,17 +756,39 @@ void reset_whitelist(void) {
   bt_mesh_test_start_scanning(false);
 }
 
+void remove_whitelist(uint16_t index) {
+  struct bt_mesh_white_list wl;
+  wl.add_remove = BLE_MESH_WHITELIST_REMOVE;
+  wl.addr_type = BLE_MESH_ADDR_PUBLIC;
+  wl.update_wl_comp_cb = NULL;
+  uint8_t addr[6];
+
+  bt_mesh_test_stop_scanning();
+  if (index < bda_whitelist_len) {
+    sscanf(bda_whitelist[index], "%hhx:%hhx:%hhx:%hhx:%hhx:%hhx", &addr[0],
+           &addr[1], &addr[2], &addr[3], &addr[4], &addr[5]);
+    memcpy(wl.remote_bda, addr, 6);
+    bt_mesh_test_update_white_list(&wl);
+    if (index < 14) {
+      memmove(&bda_whitelist[index], &bda_whitelist[index + 1],
+              (bda_whitelist_len - index - 1) * sizeof(bda_whitelist[0]));
+    }
+
+    bda_whitelist_len--;
+  }
+
+  bt_mesh_test_start_scanning(false);
+}
+
 static void
 example_ble_mesh_custom_model_cb(esp_ble_mesh_model_cb_event_t event,
                                  esp_ble_mesh_model_cb_param_t *param) {
-  int i;
-  struct bt_mesh_white_list wl;
   // ESP_LOGI(TAG, "event: %04x opcode %06x", event,
   // param->model_operation.opcode);
   switch (event) {
   case ESP_BLE_MESH_MODEL_OPERATION_EVT:
-    if (param->model_operation.opcode == ESP_BLE_MESH_VND_MODEL_OP_SET) {
-      uint8_t *msg = (uint8_t *)param->model_operation.msg;
+    // Whitelist messages
+    if (param->model_operation.opcode == ESP_BLE_MESH_VND_MODEL_OP_SEND) {
       uint16_t len = param->model_operation.length;
       ESP_LOGI(TAG, "recv len %d", len);
       esp_err_t err = esp_ble_mesh_server_model_send_msg(
@@ -656,16 +798,6 @@ example_ble_mesh_custom_model_cb(esp_ble_mesh_model_cb_event_t event,
         ESP_LOGE(TAG, "Failed to send message 0x%06x",
                  ESP_BLE_MESH_VND_MODEL_OP_STATUS);
       }
-
-      wl.add_remove = BLE_MESH_WHITELIST_ADD;
-      wl.addr_type = BLE_MESH_ADDR_PUBLIC;
-      wl.update_wl_comp_cb = NULL;
-      bt_mesh_test_stop_scanning();
-      for (i = 0; i < len; i += 6) {
-        memcpy(wl.remote_bda, msg + i, 6);
-        bt_mesh_test_update_white_list(&wl);
-      }
-      bt_mesh_test_start_scanning(true);
     }
     break;
   case ESP_BLE_MESH_MODEL_SEND_COMP_EVT:
@@ -676,6 +808,7 @@ example_ble_mesh_custom_model_cb(esp_ble_mesh_model_cb_event_t event,
     }
     ESP_LOGI(TAG, "Send 0x%06" PRIx32, param->model_send_comp.opcode);
     break;
+
   default:
     break;
   }
@@ -685,8 +818,30 @@ void bt_mesh_set_seq(uint32_t seq) { bt_mesh_test_set_seq(seq); }
 
 // Provision button clicked on the web page
 int ble_mesh_provision(uint16_t addr) {
-  // if unicast addr is 0, normal provisioning
   int err;
+
+  /* Deinit BLE mesh Subsystem */
+
+  esp_ble_mesh_deinit_param_t deinit;
+  deinit.erase_flash = 0;
+  err = esp_ble_mesh_deinit(&deinit);
+  if (err) {
+    ESP_LOGE(TAG, "Bluetooth mesh deinit failed (err %d)", err);
+  }
+
+  /* Initialize/Reinitialize the Bluetooth Mesh Subsystem */
+  err = ble_mesh_init();
+  if (err) {
+    ESP_LOGE(TAG, "Bluetooth mesh init failed (err %d)", err);
+  }
+
+  reset_whitelist();
+  if (fw_table != NULL) {
+    free(fw_table);
+    fw_table = NULL;
+  }
+
+  // if unicast addr is 0, normal provisioning
   if (addr == 0) {
     err = esp_ble_mesh_node_prov_enable(
         (esp_ble_mesh_prov_bearer_t)(ESP_BLE_MESH_PROV_ADV |
@@ -714,9 +869,58 @@ int ble_mesh_provision(uint16_t addr) {
     ESP_LOGE(TAG, "Failed to enable mesh node (err %d)", err);
     return err;
   }
-
+  // Set the BD addr to AA:AA:AA:AA:AA:UNICAST_ADDR
+  uint8_t address[] = {addr, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA};
+  set_bd_addr(address);
   ESP_LOGI(TAG, "BLE Mesh Node initialized");
   return 0;
+}
+
+void ble_mesh_set_topology(topology_t type) {
+  // If topology is linear, address -1 and +1 are added to the whitelist
+  if (type == LINEAR) {
+    reset_whitelist();
+    uint8_t address1[] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, unicast_addr - 1};
+    uint8_t address2[] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, unicast_addr + 1};
+    update_whitelist_int(address1);
+    update_whitelist_int(address2);
+  }
+
+  /* Coordinate system
+        2 3 4 5 6
+     0  X X X X X
+     1  X X X X X
+     2  X X X X X
+   */
+  else if (type == GRID) {
+    reset_whitelist();
+    // unicast addr 0xhigh.low (0x15 -> high = 1, low = 5)
+    uint8_t high = unicast_addr >> 4;
+    uint8_t low = unicast_addr & 0x0F;
+
+    uint8_t address[] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0};
+
+    address[5] = (high << 4) + low - 1;
+    update_whitelist_int(address);
+    address[5] = (high << 4) + low + 1;
+    update_whitelist_int(address);
+
+    address[5] = ((high + 1) << 4) + low;
+    update_whitelist_int(address);
+    address[5] = ((high + 1) << 4) + low - 1;
+    update_whitelist_int(address);
+    address[5] = ((high + 1) << 4) + low + 1;
+    update_whitelist_int(address);
+
+    if (high != 0) {
+      address[5] = ((high - 1) << 4) + low;
+      update_whitelist_int(address);
+      address[5] = ((high - 1) << 4) + low - 1;
+      update_whitelist_int(address);
+      address[5] = ((high - 1) << 4) + low + 1;
+      update_whitelist_int(address);
+    }
+  }
 }
 
 esp_err_t ble_mesh_init(void) {
@@ -727,6 +931,8 @@ esp_err_t ble_mesh_init(void) {
       example_ble_mesh_config_server_cb);
   esp_ble_mesh_register_generic_server_callback(
       example_ble_mesh_generic_server_cb);
+  esp_ble_mesh_register_generic_client_callback(
+      example_ble_mesh_generic_client_cb);
   esp_ble_mesh_register_custom_model_callback(example_ble_mesh_custom_model_cb);
   esp_ble_mesh_register_df_server_callback(
       example_ble_mesh_directed_forwarding_server_cb);
@@ -740,6 +946,9 @@ esp_err_t ble_mesh_init(void) {
   esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_P9);
 
   board_led_operation(LED_G, LED_OFF);
+
+  table = malloc(sizeof(address_table_t));
+  init_addr_table();
 
   return err;
 }

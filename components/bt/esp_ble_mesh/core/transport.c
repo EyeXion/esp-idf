@@ -1011,55 +1011,55 @@ static int ctl_recv(struct bt_mesh_net_rx *rx, uint8_t hdr,
   case TRANS_CTL_OP_PATH_ECHO_REPLY:
   case TRANS_CTL_OP_DEP_NODE_UPDATE:
   case TRANS_CTL_OP_PATH_REQ_SOLIC:
-        BT_WARN("RECEIVED CONTROL DF MESSAGE OP %d", ctl_op);
-        return bt_mesh_directed_forwarding_ctl_recv(ctl_op, rx, buf);
-    }
+    BT_WARN("RECEIVED CONTROL DF MESSAGE OP %d", ctl_op);
+    return bt_mesh_directed_forwarding_ctl_recv(ctl_op, rx, buf);
+  }
 #endif
 
-    if (IS_ENABLED(CONFIG_BLE_MESH_FRIEND) && !bt_mesh_lpn_established()) {
-        switch (ctl_op) {
-        case TRANS_CTL_OP_FRIEND_POLL:
-    return bt_mesh_friend_poll(rx, buf);
-  case TRANS_CTL_OP_FRIEND_REQ:
-    return bt_mesh_friend_req(rx, buf);
-  case TRANS_CTL_OP_FRIEND_CLEAR:
-    return bt_mesh_friend_clear(rx, buf);
-  case TRANS_CTL_OP_FRIEND_CLEAR_CFM:
-    return bt_mesh_friend_clear_cfm(rx, buf);
-  case TRANS_CTL_OP_FRIEND_SUB_ADD:
-    return bt_mesh_friend_sub_add(rx, buf);
-  case TRANS_CTL_OP_FRIEND_SUB_REM:
-    return bt_mesh_friend_sub_rem(rx, buf);
+  if (IS_ENABLED(CONFIG_BLE_MESH_FRIEND) && !bt_mesh_lpn_established()) {
+    switch (ctl_op) {
+    case TRANS_CTL_OP_FRIEND_POLL:
+      return bt_mesh_friend_poll(rx, buf);
+    case TRANS_CTL_OP_FRIEND_REQ:
+      return bt_mesh_friend_req(rx, buf);
+    case TRANS_CTL_OP_FRIEND_CLEAR:
+      return bt_mesh_friend_clear(rx, buf);
+    case TRANS_CTL_OP_FRIEND_CLEAR_CFM:
+      return bt_mesh_friend_clear_cfm(rx, buf);
+    case TRANS_CTL_OP_FRIEND_SUB_ADD:
+      return bt_mesh_friend_sub_add(rx, buf);
+    case TRANS_CTL_OP_FRIEND_SUB_REM:
+      return bt_mesh_friend_sub_rem(rx, buf);
+    }
   }
-}
 
 #if CONFIG_BLE_MESH_LOW_POWER
-if (ctl_op == TRANS_CTL_OP_FRIEND_OFFER) {
-  return bt_mesh_lpn_friend_offer(rx, buf);
-}
-
-if (rx->ctx.addr == bt_mesh.lpn.frnd) {
-  if (ctl_op == TRANS_CTL_OP_FRIEND_CLEAR_CFM) {
-    return bt_mesh_lpn_friend_clear_cfm(rx, buf);
+  if (ctl_op == TRANS_CTL_OP_FRIEND_OFFER) {
+    return bt_mesh_lpn_friend_offer(rx, buf);
   }
 
-  if (rx->ctx.recv_cred != BLE_MESH_FRIENDSHIP_CRED) {
-    BT_WARN("Message from friend with wrong credentials");
-    return -EINVAL;
-  }
+  if (rx->ctx.addr == bt_mesh.lpn.frnd) {
+    if (ctl_op == TRANS_CTL_OP_FRIEND_CLEAR_CFM) {
+      return bt_mesh_lpn_friend_clear_cfm(rx, buf);
+    }
 
-  switch (ctl_op) {
-  case TRANS_CTL_OP_FRIEND_UPDATE:
-    return bt_mesh_lpn_friend_update(rx, buf);
-  case TRANS_CTL_OP_FRIEND_SUB_CFM:
-    return bt_mesh_lpn_friend_sub_cfm(rx, buf);
+    if (rx->ctx.recv_cred != BLE_MESH_FRIENDSHIP_CRED) {
+      BT_WARN("Message from friend with wrong credentials");
+      return -EINVAL;
+    }
+
+    switch (ctl_op) {
+    case TRANS_CTL_OP_FRIEND_UPDATE:
+      return bt_mesh_lpn_friend_update(rx, buf);
+    case TRANS_CTL_OP_FRIEND_SUB_CFM:
+      return bt_mesh_lpn_friend_sub_cfm(rx, buf);
+    }
   }
-}
 #endif /* CONFIG_BLE_MESH_LOW_POWER */
 
-BT_WARN("Unhandled TransOpCode 0x%02x", ctl_op);
+  BT_WARN("Unhandled TransOpCode 0x%02x", ctl_op);
 
-return -ENOENT;
+  return -ENOENT;
 }
 
 static int trans_unseg(struct net_buf_simple *buf, struct bt_mesh_net_rx *rx,

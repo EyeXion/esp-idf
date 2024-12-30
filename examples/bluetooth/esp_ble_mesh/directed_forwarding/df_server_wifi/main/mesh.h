@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/types.h>
 
 #include "esp_bt.h"
 #include "esp_log.h"
@@ -37,7 +38,7 @@
 #define ESP_BLE_MESH_VND_MODEL_ID_CLIENT 0x0000
 #define ESP_BLE_MESH_VND_MODEL_ID_SERVER 0x0001
 
-#define ESP_BLE_MESH_VND_MODEL_OP_SET ESP_BLE_MESH_MODEL_OP_3(0x00, CID_ESP)
+#define ESP_BLE_MESH_VND_MODEL_OP_SEND ESP_BLE_MESH_MODEL_OP_3(0x00, CID_ESP)
 #define ESP_BLE_MESH_VND_MODEL_OP_STATUS ESP_BLE_MESH_MODEL_OP_3(0x01, CID_ESP)
 
 typedef struct {
@@ -73,18 +74,42 @@ typedef struct forwarding_table_t {
   struct forwarding_table_t *next;
 } forwarding_table_t;
 
+typedef enum topology_t { LINEAR, GRID } topology_t;
+
+typedef struct {
+  uint16_t address;
+  bool reachable;
+} address_entry_t;
+
+typedef struct {
+  address_entry_t *entries;
+  size_t size;
+  size_t capacity;
+} address_table_t;
+
 extern uint8_t dev_uuid[16];
 extern char bd_addr[18];
 extern uint16_t unicast_addr;
 extern forwarding_table_t *fw_table;
 
-extern char bda_whitelist[10][18];
+extern char bda_whitelist[15][18];
 extern int bda_whitelist_len;
 
 extern char *onoff_msgs[20];
 extern int onoff_msgs_len;
 
+extern address_table_t *table;
+
+#if defined(CONFIG_BLE_MESH_ESP32C6_DEV)
+extern int r_esp_ble_ll_set_public_addr(const uint8_t *addr);
+#define set_bd_addr(...) r_esp_ble_ll_set_public_addr(__VA_ARGS__)
+#else
+extern int r_llm_util_set_public_addr(const uint8_t *p_bd_addr);
+#define set_bd_addr(...) r_llm_util_set_public_addr(__VA_ARGS__)
+#endif
+
 esp_err_t ble_mesh_init(void);
+
 void example_ble_mesh_send_gen_onoff_set(uint8_t by_df, uint16_t unicast,
                                          uint8_t onoff);
 
@@ -92,8 +117,14 @@ void update_whitelist(char remote_bda[18]);
 
 void reset_whitelist(void);
 
+void remove_whitelist(uint16_t index);
+
 int ble_mesh_provision(uint16_t addr);
 
 void bt_mesh_set_seq(uint32_t seq);
+
+void ble_mesh_set_topology(topology_t type);
+
+void reset_address_table();
 
 #endif /* _MESH_DF_H */
