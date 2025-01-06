@@ -299,7 +299,6 @@ static void prov_complete(uint16_t net_idx, uint16_t addr, uint8_t flags,
   // Save the unicast addr for web page
   unicast_addr = addr;
 
-  board_led_operation(LED_G, LED_OFF);
 }
 
 static void example_change_led_state(esp_ble_mesh_model_t *model,
@@ -465,7 +464,6 @@ example_ble_mesh_provisioning_cb(esp_ble_mesh_prov_cb_event_t event,
         }
       }
     }
-    board_led_operation(LED_G, LED_ON);
     break;
   }
 
@@ -618,8 +616,6 @@ static void example_ble_mesh_directed_forwarding_server_cb(
              sizeof(path_target));
       ESP_LOGI(TAG, "Established a path from 0x%04x to 0x%04x",
                path_origin.range_start, path_target.range_start);
-      // board_led_operation(0, 0, 100);
-      board_led_operation(LED_G, LED_ON);
 
       push_fw_entry(change);
 
@@ -633,7 +629,6 @@ static void example_ble_mesh_directed_forwarding_server_cb(
              sizeof(path_target));
       ESP_LOGI(TAG, "Remove a path from 0x%04x to 0x%04x",
                path_origin.range_start, path_target.range_start);
-      board_led_operation(LED_G, LED_OFF);
 
       remove_fw_table_entry(
           change.df_table_info.df_table_entry_add_remove.forward_number,
@@ -945,7 +940,6 @@ esp_err_t ble_mesh_init(void) {
 
   esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_P9);
 
-  board_led_operation(LED_G, LED_OFF);
 
   table = malloc(sizeof(address_table_t));
   init_addr_table();

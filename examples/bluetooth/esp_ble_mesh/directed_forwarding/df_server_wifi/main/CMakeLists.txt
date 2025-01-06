@@ -3,5 +3,5 @@ set(srcs "main.c"
 
 idf_component_register(SRCS "${srcs}"
                     INCLUDE_DIRS  "."
-                    REQUIRES protocol_examples_common driver esp_http_server nvs_flash
+                    REQUIRES protocol_examples_common driver esp_http_server nvs_flash led_strip
                     )

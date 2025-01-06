@@ -1,4 +1,5 @@
 #include "http.h"
+#include "board.h"
 #include "mesh.h"
 #include <locale.h>
 #include <stdint.h>
@@ -95,17 +96,22 @@ static void generate_web_page_header(void) {
       "    <button type='submit'>Submit topology</button>"
       "</form>";
 
+  // blink
+
+  char blink_button[] = "<a href='/blink'><button>LED BLINK</button></a>";
+
   // assemble
   int web_page_header_len = strlen(unicast_addr_html) + strlen(seq_num_form) +
                             strlen(provisioning_form) + strlen(onoff_form) +
-                            strlen(wl_form) + strlen(topology_form);
+                            strlen(wl_form) + strlen(topology_form) +
+                            strlen(blink_button);
   if (web_page_header == NULL) {
     web_page_header = (char *)malloc(web_page_header_len + 1);
   }
 
-  snprintf(web_page_header, web_page_header_len + 1, "%s%s%s%s%s%s",
+  snprintf(web_page_header, web_page_header_len + 1, "%s%s%s%s%s%s%s",
            unicast_addr_html, provisioning_form, seq_num_form, onoff_form,
-           wl_form, topology_form);
+           wl_form, topology_form, blink_button);
 }
 
 static char *get_main_page(void) {
@@ -347,7 +353,7 @@ void wifi_init_sta(void) {
 }
 
 /* An HTTP GET handler */
-static esp_err_t hello_get_handler(httpd_req_t *req) {
+static esp_err_t main_get_handler(httpd_req_t *req) {
   char *buf;
   size_t buf_len;
 
@@ -375,12 +381,12 @@ static esp_err_t hello_get_handler(httpd_req_t *req) {
   return ESP_OK;
 }
 
-static const httpd_uri_t hello = {.uri = "/hello",
-                                  .method = HTTP_GET,
-                                  .handler = hello_get_handler,
-                                  /* Let's pass response string in user
-                                   * context to demonstrate it's usage */
-                                  .user_ctx = "Hello World!"};
+static const httpd_uri_t main = {.uri = "/",
+                                 .method = HTTP_GET,
+                                 .handler = main_get_handler,
+                                 /* Let's pass response string in user
+                                  * context to demonstrate it's usage */
+                                 .user_ctx = "Hello World!"};
 
 /* An HTTP GET handler */
 static esp_err_t provision_get_handler(httpd_req_t *req) {
@@ -412,7 +418,7 @@ static esp_err_t provision_get_handler(httpd_req_t *req) {
   ESP_LOGI(TAG, "Redirecting to hello page after provision");
   httpd_resp_set_status(req, "302 Temporary Redirect");
   // Redirect to the "/" root directory
-  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_set_hdr(req, "Location", "/");
   httpd_resp_send(req, "Redirect to hello page after onoff df sent",
                   HTTPD_RESP_USE_STRLEN);
 
@@ -433,7 +439,7 @@ static esp_err_t reset_reachable_get_handler(httpd_req_t *req) {
   ESP_LOGI(TAG, "Redirecting to hello page after reset reachable");
   httpd_resp_set_status(req, "302 Temporary Redirect");
   // Redirect to the "/" root directory
-  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_set_hdr(req, "Location", "/");
   httpd_resp_send(req, "Redirect to hello page after reset reachable sent",
                   HTTPD_RESP_USE_STRLEN);
 
@@ -477,7 +483,7 @@ static esp_err_t topology_get_handler(httpd_req_t *req) {
   ESP_LOGI(TAG, "Redirecting to hello page after topology");
   httpd_resp_set_status(req, "302 Temporary Redirect");
   // Redirect to the "/" root directory
-  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_set_hdr(req, "Location", "/");
   httpd_resp_send(req, "Redirect to hello page after topolgy",
                   HTTPD_RESP_USE_STRLEN);
 
@@ -520,7 +526,7 @@ static esp_err_t seqnum_get_handler(httpd_req_t *req) {
   ESP_LOGI(TAG, "Redirecting to hello page after seqnum set");
   httpd_resp_set_status(req, "302 Temporary Redirect");
   // Redirect to the "/" root directory
-  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_set_hdr(req, "Location", "/");
   httpd_resp_send(req, "Redirect to hello page after seqnum set",
                   HTTPD_RESP_USE_STRLEN);
 
@@ -533,6 +539,25 @@ static const httpd_uri_t seqnumset = {.uri = "/seqnum",
                                       /* Let's pass response string in user
                                        * context to demonstrate it's usage */
                                       .user_ctx = "Hello World!"};
+
+static esp_err_t blink_get_handler(httpd_req_t *req) {
+
+  blink();
+
+  ESP_LOGI(TAG, "Redirecting to hello page after blink");
+  httpd_resp_set_status(req, "302 Temporary Redirect");
+  // Redirect to the "/" root directory
+  httpd_resp_set_hdr(req, "Location", "/");
+  httpd_resp_send(req, "Redirect to hello page after blink",
+                  HTTPD_RESP_USE_STRLEN);
+
+  return ESP_OK;
+}
+
+static const httpd_uri_t blink_get = {.uri = "/blink",
+                                      .method = HTTP_GET,
+                                      .handler = blink_get_handler,
+                                      .user_ctx = 0};
 
 /* An HTTP GET handler */
 static esp_err_t onoff_df_get_handler(httpd_req_t *req) {
@@ -566,7 +591,7 @@ static esp_err_t onoff_df_get_handler(httpd_req_t *req) {
   ESP_LOGI(TAG, "Redirecting to hello page after onoff df");
   httpd_resp_set_status(req, "302 Temporary Redirect");
   // Redirect to the "/" root directory
-  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_set_hdr(req, "Location", "/");
   httpd_resp_send(req, "Redirect to hello page after onoff df sent",
                   HTTPD_RESP_USE_STRLEN);
 
@@ -612,7 +637,7 @@ static esp_err_t onoff_mf_get_handler(httpd_req_t *req) {
   ESP_LOGI(TAG, "Redirecting to hello page after onoff mf");
   httpd_resp_set_status(req, "302 Temporary Redirect");
   // Redirect to the "/" root directory
-  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_set_hdr(req, "Location", "/");
   httpd_resp_send(req, "Redirect to hello page after onoff mf sent",
                   HTTPD_RESP_USE_STRLEN);
 
@@ -653,7 +678,7 @@ static esp_err_t add_wl_get_handler(httpd_req_t *req) {
   ESP_LOGI(TAG, "Redirecting to hello page after add_wl");
   httpd_resp_set_status(req, "302 Temporary Redirect");
   // Redirect to the "/" root directory
-  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_set_hdr(req, "Location", "/");
   httpd_resp_send(req, "Redirect to hello page after add_wl",
                   HTTPD_RESP_USE_STRLEN);
 
@@ -694,7 +719,7 @@ static esp_err_t remove_wl_get_handler(httpd_req_t *req) {
   ESP_LOGI(TAG, "Redirecting to hello page after remove_wl");
   httpd_resp_set_status(req, "302 Temporary Redirect");
   // Redirect to the "/" root directory
-  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_set_hdr(req, "Location", "/");
   httpd_resp_send(req, "Redirect to hello page after remove_wl",
                   HTTPD_RESP_USE_STRLEN);
 
@@ -715,7 +740,7 @@ static esp_err_t reset_wl_get_handler(httpd_req_t *req) {
   ESP_LOGI(TAG, "Redirecting to hello page after reset_wl");
   httpd_resp_set_status(req, "302 Temporary Redirect");
   // Redirect to the "/" root directory
-  httpd_resp_set_hdr(req, "Location", "/hello");
+  httpd_resp_set_hdr(req, "Location", "/");
   httpd_resp_send(req, "Redirect to hello page after reset_whitelist",
                   HTTPD_RESP_USE_STRLEN);
 
@@ -801,7 +826,7 @@ httpd_handle_t start_webserver(void) {
   if (httpd_start(&server, &config) == ESP_OK) {
     // Set URI handlers
     ESP_LOGI(TAG, "Registering URI handlers");
-    httpd_register_uri_handler(server, &hello);
+    httpd_register_uri_handler(server, &main);
     httpd_register_uri_handler(server, &echo);
     httpd_register_uri_handler(server, &onoff_df);
     httpd_register_uri_handler(server, &onoff_mf);
@@ -812,6 +837,7 @@ httpd_handle_t start_webserver(void) {
     httpd_register_uri_handler(server, &seqnumset);
     httpd_register_uri_handler(server, &topology);
     httpd_register_uri_handler(server, &reset_reachable);
+    httpd_register_uri_handler(server, &blink_get);
     return server;
   }
 
