@@ -298,7 +298,6 @@ static void prov_complete(uint16_t net_idx, uint16_t addr, uint8_t flags,
 
   // Save the unicast addr for web page
   unicast_addr = addr;
-
 }
 
 static void example_change_led_state(esp_ble_mesh_model_t *model,
@@ -495,7 +494,6 @@ static void example_ble_mesh_generic_client_cb(
       uint16_t src_addr = param->params->ctx.addr;
       ESP_LOGW(TAG, "NODE 0x%x IS REACHABLE", src_addr);
       update_address_table(src_addr, true);
-      list_reachable_addresses();
     }
     break;
   case ESP_BLE_MESH_GENERIC_CLIENT_PUBLISH_EVT:
@@ -686,10 +684,22 @@ void example_ble_mesh_send_gen_onoff_set(uint8_t by_df, uint16_t unicast,
   set.onoff_set.tid = tid;
   tid = (tid + 1) % 256;
 
-  err = esp_ble_mesh_generic_client_set_state(&common, &set);
-  if (err) {
-    ESP_LOGE(TAG, "Send Generic OnOff Set failed");
-    return;
+  // If we test for reachability, we send the message 4 times to be sure we dont
+  // face RF problems ...
+  int iterations = 1;
+  if (by_df && unicast != 0xFFFF) {
+    iterations = 1;
+  }
+
+  for (int i = 0; i < iterations; i++) {
+    err = esp_ble_mesh_generic_client_set_state(&common, &set);
+    if (err) {
+      ESP_LOGE(TAG, "Send Generic OnOff Set failed");
+      return;
+    }
+    if (i != iterations - 1) {
+      vTaskDelay(500 / portTICK_PERIOD_MS);
+    }
   }
 }
 
@@ -939,7 +949,6 @@ esp_err_t ble_mesh_init(void) {
   }
 
   esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_P9);
-
 
   table = malloc(sizeof(address_table_t));
   init_addr_table();

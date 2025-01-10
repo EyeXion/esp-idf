@@ -25,6 +25,7 @@
 
 #include "ble_mesh_example_init.h"
 #include "board.h"
+#include "freertos/FreeRTOS.h"
 
 #define TAG "EXAMPLE"
 
