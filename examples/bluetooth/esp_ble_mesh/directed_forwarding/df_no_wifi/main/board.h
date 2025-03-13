@@ -32,6 +32,7 @@ extern "C" {
 #define WHITE RGB_COLOR(255, 255, 255)
 #define PINK RGB_COLOR(255, 0, 255)
 #define YELLOW RGB_COLOR(255, 255, 0)
+#define BLACK RGB_COLOR(0, 0, 0)
 
 #if defined(CONFIG_BLE_MESH_ESP_WROOM_32)
 #define LED_R GPIO_NUM_25
@@ -65,6 +66,7 @@ extern "C" {
 
 void board_init(void);
 void blink(uint32_t color);
+void set_color(uint32_t color);
 
 #ifdef __cplusplus
 }

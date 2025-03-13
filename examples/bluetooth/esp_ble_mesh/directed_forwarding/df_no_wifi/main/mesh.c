@@ -8,7 +8,7 @@
 
 uint8_t dev_uuid[16] = {0xaa, 0x55};
 char bd_addr[18] = "00:00:00:00:00:00";
-uint16_t unicast_addr = 25;
+uint16_t unicast_addr = 9;
 static uint8_t net_key[16] = {0xf7, 0xa2, 0xa4, 0x4f, 0x8e, 0x8a, 0x80, 0x29,
                               0x06, 0x4f, 0x17, 0x3d, 0xdc, 0x1e, 0x2b, 0x00};
 static uint8_t app_key[16] = {0x63, 0x96, 0x47, 0x71, 0x73, 0x4f, 0xbd, 0x76,
@@ -439,7 +439,7 @@ static void example_change_led_state(esp_ble_mesh_model_t *model,
           if (ctx->recv_cred == ESP_BLE_MESH_DIRECTED_CRED) {
             // Receive a message send by directed forwarding.
             ESP_LOGI(TAG, "RECEIVED DIRECTED FORWARDING MESSAGE");
-            blink(BLUE);
+            set_color(GREEN);
           } else {
             // Receive a message send by flooding.
             ESP_LOGI(TAG, "RECEIVED MANAGED FLOODING MESSAGE");
@@ -460,7 +460,7 @@ static void example_change_led_state(esp_ble_mesh_model_t *model,
       }
     }
   } else if (ctx->recv_dst == 0xFFFF && ctx->addr != unicast_addr) {
-    blink(PINK);
+    blink(BLUE);
     if (ctx->recv_op == ESP_BLE_MESH_MODEL_OP_GEN_ONOFF_SET) {
       if (ctx->recv_cred == ESP_BLE_MESH_DIRECTED_CRED) {
         /* Receive a message send by directed forwarding. */
@@ -1045,42 +1045,50 @@ void ble_mesh_set_topology(topology_t type) {
   }
 }
 */
-
 void ble_mesh_set_topology(topology_t type) {
-  const int GRID_SIZE = 5;
+  if (type == GRID) {
+    const int GRID_SIZE = 5;
 
-  uint8_t address[] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0};
+    uint8_t address[] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0};
 
-  int possible_moves[] = {
-      -GRID_SIZE - 1,
-      -GRID_SIZE,
-      -GRID_SIZE + 1, // Upper row
-      -1,
-      +1, // Same row
-      +GRID_SIZE - 1,
-      +GRID_SIZE,
-      +GRID_SIZE + 1 // Lower row
-  };
-  for (int i = 0; i < 8; i++) {
-    int new_pos = unicast_addr + possible_moves[i];
+    int possible_moves[] = {
+        -GRID_SIZE - 1,
+        -GRID_SIZE,
+        -GRID_SIZE + 1, // Upper row
+        -1,
+        +1, // Same row
+        +GRID_SIZE - 1,
+        +GRID_SIZE,
+        +GRID_SIZE + 1 // Lower row
+    };
+    reset_whitelist();
+    for (int i = 0; i < 8; i++) {
+      int new_pos = unicast_addr + possible_moves[i];
 
-    if (new_pos < 1 || new_pos > GRID_SIZE * GRID_SIZE)
-      continue;
+      if (new_pos < 1 || new_pos > GRID_SIZE * GRID_SIZE)
+        continue;
 
-    // Check for left edge wrap-around
-    if (unicast_addr % GRID_SIZE == 1 &&
-        (possible_moves[i] == -1 || possible_moves[i] == GRID_SIZE - 1 ||
-         possible_moves[i] == -GRID_SIZE - 1))
-      continue;
+      // Check for left edge wrap-around
+      if (unicast_addr % GRID_SIZE == 1 &&
+          (possible_moves[i] == -1 || possible_moves[i] == GRID_SIZE - 1 ||
+           possible_moves[i] == -GRID_SIZE - 1))
+        continue;
 
-    // Check for right edge wrap-around
-    if (unicast_addr % GRID_SIZE == 0 &&
-        (possible_moves[i] == 1 || possible_moves[i] == -GRID_SIZE + 1 ||
-         possible_moves[i] == GRID_SIZE + 1))
-      continue;
+      // Check for right edge wrap-around
+      if (unicast_addr % GRID_SIZE == 0 &&
+          (possible_moves[i] == 1 || possible_moves[i] == -GRID_SIZE + 1 ||
+           possible_moves[i] == GRID_SIZE + 1))
+        continue;
 
-    address[5] = new_pos;
-    update_whitelist_int(address);
+      address[5] = new_pos;
+      update_whitelist_int(address);
+    }
+  } else {
+    reset_whitelist();
+    uint8_t address1[] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, unicast_addr - 1};
+    uint8_t address2[] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, unicast_addr + 1};
+    update_whitelist_int(address1);
+    update_whitelist_int(address2);
   }
 }
 

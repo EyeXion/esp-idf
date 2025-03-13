@@ -99,19 +99,20 @@ static void generate_web_page_header(void) {
   // blink
 
   char blink_button[] = "<a href='/blink'><button>LED BLINK</button></a>";
+  char auto_test_button[] = "<a href='/auto_test'><button>AUTO_TEST</button></a>";
 
   // assemble
   int web_page_header_len = strlen(unicast_addr_html) + strlen(seq_num_form) +
                             strlen(provisioning_form) + strlen(onoff_form) +
                             strlen(wl_form) + strlen(topology_form) +
-                            strlen(blink_button);
+                            strlen(blink_button) + strlen(auto_test_button);
   if (web_page_header == NULL) {
     web_page_header = (char *)malloc(web_page_header_len + 1);
   }
 
-  snprintf(web_page_header, web_page_header_len + 1, "%s%s%s%s%s%s%s",
+  snprintf(web_page_header, web_page_header_len + 1, "%s%s%s%s%s%s%s%s",
            unicast_addr_html, provisioning_form, seq_num_form, onoff_form,
-           wl_form, topology_form, blink_button);
+           wl_form, topology_form, blink_button, auto_test_button);
 }
 
 static char *get_main_page(void) {
@@ -560,6 +561,25 @@ static const httpd_uri_t blink_get = {.uri = "/blink",
                                       .handler = blink_get_handler,
                                       .user_ctx = 0};
 
+static esp_err_t auto_test_get_handler(httpd_req_t *req) {
+
+  ESP_LOGI(TAG, "Redirecting to hello page after auto_test");
+  httpd_resp_set_status(req, "302 Temporary Redirect");
+  // Redirect to the "/" root directory
+  httpd_resp_set_hdr(req, "Location", "/");
+  httpd_resp_send(req, "Redirect to hello page after blink",
+                  HTTPD_RESP_USE_STRLEN);
+
+  xTaskCreate(auto_test_task, "auto_test", 2048, NULL, 10, NULL);
+
+  return ESP_OK;
+}
+
+static const httpd_uri_t auto_test = {.uri = "/auto_test",
+                                      .method = HTTP_GET,
+                                      .handler = auto_test_get_handler,
+                                      .user_ctx = 0};
+
 /* An HTTP GET handler */
 static esp_err_t onoff_df_get_handler(httpd_req_t *req) {
   char *buf;
@@ -839,6 +859,7 @@ httpd_handle_t start_webserver(void) {
     httpd_register_uri_handler(server, &topology);
     httpd_register_uri_handler(server, &reset_reachable);
     httpd_register_uri_handler(server, &blink_get);
+    httpd_register_uri_handler(server, &auto_test);
     return server;
   }
 

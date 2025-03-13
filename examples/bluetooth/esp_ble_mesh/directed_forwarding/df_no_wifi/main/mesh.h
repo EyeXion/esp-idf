@@ -34,7 +34,7 @@
 #define APP_KEY_IDX 0x0000
 #define APP_KEY_OCTET 0x12
 
-#define MSG_SEND_TTL 3
+#define MSG_SEND_TTL 127
 #define MSG_TIMEOUT 0
 
 #define ESP_BLE_MESH_VND_MODEL_ID_CLIENT 0x0000

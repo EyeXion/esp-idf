@@ -26,7 +26,7 @@
    blink, or you can edit the following line and set a number here.
 */
 
-static uint32_t current_color = RED;
+static uint32_t current_color = BLACK;
 
 static uint8_t s_led_state = 1;
 
@@ -101,6 +101,7 @@ static void clear_led(void) {
     return;
   }
   led_strip_clear(led_strip);
+  led_strip_refresh(led_strip);
   mutex = 0;
 }
 
@@ -119,22 +120,27 @@ static void set_led(void) {
 #endif
 
 static void button_tap_cb(void *arg) {
-  if (current_color == GREEN) {
-    ESP_LOGE(TAG, "GREEN");
-    current_color = RED;
-    disable_df();
-  } else if (current_color == RED) {
-    ESP_LOGE(TAG, "RED");
-    current_color = GREEN;
+  if (current_color == BLACK) {
+    ESP_LOGE(TAG, "BLACK");
+    current_color = WHITE;
     enable_df();
+  } else {
+    ESP_LOGE(TAG, "WHITE");
+    current_color = BLACK;
+    disable_df();
   }
   clear_led();
   set_led();
 }
 
 static void button_press_test_reach_cb(void *arg) {
-  blink(PINK);
+  blink(BLUE);
   send_to_surrounding_nodes();
+}
+
+static void button_press_linear_topology(void *arg) {
+  set_led();
+  ble_mesh_set_topology(LINEAR);
 }
 
 static void board_button_init(void) {
@@ -143,6 +149,7 @@ static void board_button_init(void) {
   if (btn_handle) {
     iot_button_set_evt_cb(btn_handle, BUTTON_CB_TAP, button_tap_cb, NULL);
     iot_button_add_custom_cb(btn_handle, 2, button_press_test_reach_cb, NULL);
+    iot_button_add_custom_cb(btn_handle, 3, button_press_linear_topology, NULL);
   }
 }
 
@@ -164,7 +171,7 @@ void blink_task(void *arg) {
   free(arg);
   clear_led();
 
-  for (int i = 0; i < 14; i++) {
+  for (int i = 0; i < 10; i++) {
     blink_led();
     s_led_state = !s_led_state;
     vTaskDelay(600 / portTICK_PERIOD_MS);
@@ -183,4 +190,10 @@ void blink(uint32_t color) {
   uint32_t *c = (uint32_t *)malloc(sizeof(uint32_t));
   *c = color;
   xTaskCreate(blink_task, "blink", 2048, (void *)c, 10, NULL);
+}
+
+void set_color(uint32_t color) {
+  current_color = color;
+  clear_led();
+  set_led();
 }
