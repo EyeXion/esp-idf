@@ -372,8 +372,11 @@ void remove_whitelist(uint16_t index) {
 
     bda_whitelist_len--;
   }
-
-  bt_mesh_test_start_scanning(false);
+  if (bda_whitelist_len == 0) {
+    bt_mesh_test_start_scanning(false);
+  } else {
+    bt_mesh_test_start_scanning(true);
+  }
 }
 
 static esp_err_t
@@ -501,6 +504,10 @@ void example_ble_mesh_send_directed_forwarding_srv_control_set_enable(
     ESP_LOGE(TAG, "Failed to send Directed Forwarding Control Set");
   }
   vTaskDelay(1000 / portTICK_PERIOD_MS);
+
+  // create path to 7e01 (whad) address for path solicitation attack test
+  // example_ble_mesh_send_gen_onoff_set(true, 0x7f01, 0);
+  // vTaskDelay(1000 / portTICK_PERIOD_MS);
   ble_mesh_set_topology(GRID);
 
   vTaskDelete(NULL);
@@ -798,7 +805,11 @@ static void example_ble_mesh_directed_forwarding_server_cb(
                path_origin.range_start, path_target.range_start);
 
       push_fw_entry(change);
-      blink(YELLOW);
+      if (path_target.range_start == unicast_addr) {
+        blink(YELLOW);
+      } else {
+        blink(PINK);
+      }
 
     } break;
     case ESP_BLE_MESH_DF_TABLE_REMOVE: {
@@ -989,6 +1000,7 @@ int ble_mesh_provision(uint16_t addr) {
     ESP_LOGE(TAG, "Failed to init DF (err %d)", err);
     return err;
   }
+  enable_df();
 
   return 0;
 }
@@ -1049,6 +1061,7 @@ void auto_test_task(void *arg) {
   set_color(PINK);
   for (int i = 1; i <= 25; i++) {
     if (i != unicast_addr) {
+      set_number_displayed(i);
       example_ble_mesh_send_gen_onoff_set(true, i, 1);
       vTaskDelay(2500 / portTICK_PERIOD_MS);
     }
@@ -1138,7 +1151,7 @@ esp_err_t ble_mesh_init(void) {
   table = malloc(sizeof(address_table_t));
   init_addr_table();
   // ble_mesh_provision(unicast_addr);
-  ble_mesh_set_topology(GRID);
+  // ble_mesh_set_topology(GRID);
 
   return err;
 }

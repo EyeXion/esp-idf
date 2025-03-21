@@ -29,10 +29,12 @@ extern "C" {
 #define RED RGB_COLOR(255, 0, 0)
 #define GREEN RGB_COLOR(0, 255, 0)
 #define BLUE RGB_COLOR(0, 0, 255)
+#define TURQUOISE RGB_COLOR(0, 255, 120)
 #define WHITE RGB_COLOR(255, 255, 255)
-#define PINK RGB_COLOR(255, 0, 255)
+#define PINK RGB_COLOR(200, 0, 200)
 #define YELLOW RGB_COLOR(255, 255, 0)
 #define BLACK RGB_COLOR(0, 0, 0)
+#define SALMON RGB_COLOR(255, 20, 20)
 
 #if defined(CONFIG_BLE_MESH_ESP_WROOM_32)
 #define LED_R GPIO_NUM_25

@@ -26,11 +26,15 @@ extern "C" {
 #define GET_GREEN(color) (((color) >> 8) & 0xFF)
 #define GET_BLUE(color) ((color) & 0xFF)
 
+#define GPIO_BIT_MASK  ((1ULL<<GPIO_NUM_2) | (1ULL<<GPIO_NUM_1) | (1ULL<<GPIO_NUM_6)  | (1ULL<<GPIO_NUM_4) | (1ULL<<GPIO_NUM_5) | (1ULL<<GPIO_NUM_11) | (1ULL<<GPIO_NUM_7) | (1ULL<<GPIO_NUM_20) | (1ULL<<GPIO_NUM_15) | (1ULL<<GPIO_NUM_12) | (1ULL<<GPIO_NUM_10) | (1ULL<<GPIO_NUM_3))
+
 #define RED RGB_COLOR(255, 0, 0)
 #define GREEN RGB_COLOR(0, 255, 0)
 #define BLUE RGB_COLOR(0, 0, 255)
+#define TURQUOISE RGB_COLOR(0, 255, 120)
 #define WHITE RGB_COLOR(255, 255, 255)
-#define PINK RGB_COLOR(255, 0, 255)
+#define GREY RGB_COLOR(50, 50, 50)
+#define PINK RGB_COLOR(200, 0, 200)
 #define YELLOW RGB_COLOR(255, 255, 0)
 #define BLACK RGB_COLOR(0, 0, 0)
 
@@ -67,6 +71,7 @@ extern "C" {
 void board_init(void);
 void blink(uint32_t color);
 void set_color(uint32_t color);
+void set_number_displayed(uint32_t number);
 
 #ifdef __cplusplus
 }

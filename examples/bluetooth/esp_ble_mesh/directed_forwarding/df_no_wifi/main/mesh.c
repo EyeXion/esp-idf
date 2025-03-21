@@ -8,7 +8,7 @@
 
 uint8_t dev_uuid[16] = {0xaa, 0x55};
 char bd_addr[18] = "00:00:00:00:00:00";
-uint16_t unicast_addr = 9;
+uint16_t unicast_addr = 4;
 static uint8_t net_key[16] = {0xf7, 0xa2, 0xa4, 0x4f, 0x8e, 0x8a, 0x80, 0x29,
                               0x06, 0x4f, 0x17, 0x3d, 0xdc, 0x1e, 0x2b, 0x00};
 static uint8_t app_key[16] = {0x63, 0x96, 0x47, 0x71, 0x73, 0x4f, 0xbd, 0x76,
@@ -373,7 +373,12 @@ void remove_whitelist(uint16_t index) {
     bda_whitelist_len--;
   }
 
-  bt_mesh_test_start_scanning(false);
+  if (bda_whitelist_len == 0) {
+    bt_mesh_test_start_scanning(false);
+  }
+  else{
+      bt_mesh_test_start_scanning(true);
+  }
 }
 
 static esp_err_t
@@ -501,6 +506,9 @@ void example_ble_mesh_send_directed_forwarding_srv_control_set_enable(
     ESP_LOGE(TAG, "Failed to send Directed Forwarding Control Set");
   }
   vTaskDelay(1000 / portTICK_PERIOD_MS);
+  // example_ble_mesh_send_gen_onoff_set(true, 0x7E01, 0);
+  // vTaskDelay(1000 / portTICK_PERIOD_MS);
+
   ble_mesh_set_topology(GRID);
 
   vTaskDelete(NULL);
@@ -798,7 +806,11 @@ static void example_ble_mesh_directed_forwarding_server_cb(
                path_origin.range_start, path_target.range_start);
 
       push_fw_entry(change);
-      blink(YELLOW);
+      if (path_target.range_start == unicast_addr) {
+        blink(YELLOW);
+      } else {
+        blink(PINK);
+      }
 
     } break;
     case ESP_BLE_MESH_DF_TABLE_REMOVE: {
@@ -992,6 +1004,7 @@ int ble_mesh_provision(uint16_t addr) {
     return err;
   }
 
+  enable_df();
   return 0;
 }
 
@@ -1047,6 +1060,7 @@ void ble_mesh_set_topology(topology_t type) {
 */
 void ble_mesh_set_topology(topology_t type) {
   if (type == GRID) {
+    reset_whitelist();
     const int GRID_SIZE = 5;
 
     uint8_t address[] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0};
@@ -1061,7 +1075,6 @@ void ble_mesh_set_topology(topology_t type) {
         +GRID_SIZE,
         +GRID_SIZE + 1 // Lower row
     };
-    reset_whitelist();
     for (int i = 0; i < 8; i++) {
       int new_pos = unicast_addr + possible_moves[i];
 
