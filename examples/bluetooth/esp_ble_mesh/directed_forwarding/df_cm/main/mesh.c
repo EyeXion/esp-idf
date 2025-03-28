@@ -36,6 +36,8 @@ static esp_ble_mesh_client_t onoff_client;
 
 static esp_ble_mesh_client_t directed_forwarding_client;
 
+//static esp_ble_mesh_client_t config_client;
+
 static esp_ble_mesh_cfg_srv_t config_server = {
     /* 3 transmissions with 20ms interval */
     .net_transmit = ESP_BLE_MESH_TRANSMIT(3, 20),
@@ -93,6 +95,7 @@ static esp_ble_mesh_gen_onoff_srv_t onoff_server_0 = {
 
 static esp_ble_mesh_model_t root_models[] = {
     ESP_BLE_MESH_MODEL_CFG_SRV(&config_server),
+    //ESP_BLE_MESH_MODEL_CFG_CLI(&config_client),
 #if CONFIG_BLE_MESH_DF_SRV
     ESP_BLE_MESH_MODEL_DF_SRV(&directed_forwarding_server),
     ESP_BLE_MESH_MODEL_DF_CLI(&directed_forwarding_client),
@@ -586,6 +589,89 @@ example_handle_gen_onoff_msg(esp_ble_mesh_model_t *model,
     break;
   }
 }
+
+/*
+static void
+example_ble_mesh_config_client_cb(esp_ble_mesh_cfg_client_cb_event_t event,
+                                  esp_ble_mesh_cfg_client_cb_param_t *param) {
+  esp_ble_mesh_client_common_param_t common = {0};
+  esp_ble_mesh_node_info_t *node = NULL;
+  uint32_t opcode;
+  uint16_t addr;
+  int err;
+
+  opcode = param->params->opcode;
+  addr = param->params->ctx.addr;
+
+  ESP_LOGI(TAG,
+           "%s, error_code = 0x%02x, event = 0x%02x, addr: 0x%04x, opcode: "
+           "0x%04" PRIx32,
+           __func__, param->error_code, event, param->params->ctx.addr, opcode);
+
+  if (param->error_code) {
+    ESP_LOGE(TAG, "Send config client message failed, opcode 0x%04" PRIx32,
+             opcode);
+    return;
+  }
+
+  switch (event) {
+  case ESP_BLE_MESH_CFG_CLIENT_TIMEOUT_EVT:
+    switch (opcode) {
+    case ESP_BLE_MESH_MODEL_OP_COMPOSITION_DATA_GET: {
+      esp_ble_mesh_cfg_client_get_state_t get_state = {0};
+      example_ble_mesh_set_msg_common(
+          &common, node, config_client.model,
+          ESP_BLE_MESH_MODEL_OP_COMPOSITION_DATA_GET);
+      get_state.comp_data_get.page = COMP_DATA_PAGE_0;
+      err = esp_ble_mesh_config_client_get_state(&common, &get_state);
+      if (err) {
+        ESP_LOGE(TAG, "%s: Config Composition Data Get failed", __func__);
+        return;
+      }
+      break;
+    case ESP_BLE_MESH_MODEL_OP_NET_KEY_STATUS: {
+      ESP_LOGE(TAG, "%s: Net Key Status received from 0x%04x", );
+    } break;
+    }
+    case ESP_BLE_MESH_MODEL_OP_APP_KEY_ADD: {
+      esp_ble_mesh_cfg_client_set_state_t set_state = {0};
+      example_ble_mesh_set_msg_common(&common, node, config_client.model,
+                                      ESP_BLE_MESH_MODEL_OP_APP_KEY_ADD);
+      set_state.app_key_add.net_idx = prov_key.net_idx;
+      set_state.app_key_add.app_idx = prov_key.app_idx;
+      memcpy(set_state.app_key_add.app_key, prov_key.app_key, 16);
+      err = esp_ble_mesh_config_client_set_state(&common, &set_state);
+      if (err) {
+        ESP_LOGE(TAG, "%s: Config AppKey Add failed", __func__);
+        return;
+      }
+      break;
+    }
+    case ESP_BLE_MESH_MODEL_OP_MODEL_APP_BIND: {
+      esp_ble_mesh_cfg_client_set_state_t set_state = {0};
+      example_ble_mesh_set_msg_common(&common, node, config_client.model,
+                                      ESP_BLE_MESH_MODEL_OP_MODEL_APP_BIND);
+      set_state.model_app_bind.element_addr = node->unicast;
+      set_state.model_app_bind.model_app_idx = prov_key.app_idx;
+      set_state.model_app_bind.model_id = ESP_BLE_MESH_MODEL_ID_GEN_ONOFF_SRV;
+      set_state.model_app_bind.company_id = ESP_BLE_MESH_CID_NVAL;
+      err = esp_ble_mesh_config_client_set_state(&common, &set_state);
+      if (err) {
+        ESP_LOGE(TAG, "%s: Config Model App Bind failed", __func__);
+        return;
+      }
+      break;
+    }
+    default:
+      break;
+    }
+    break;
+  default:
+    ESP_LOGE(TAG, "Not a config client status message event");
+    break;
+  }
+}
+*/
 
 static void
 example_ble_mesh_provisioning_cb(esp_ble_mesh_prov_cb_event_t event,

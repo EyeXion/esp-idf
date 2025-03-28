@@ -92,15 +92,9 @@ typedef struct {
 extern uint8_t dev_uuid[16];
 extern char bd_addr[18];
 extern uint16_t unicast_addr;
-extern forwarding_table_t *fw_table;
 
 extern char bda_whitelist[15][18];
 extern int bda_whitelist_len;
-
-extern char *onoff_msgs[20];
-extern int onoff_msgs_len;
-
-extern address_table_t *table;
 
 #if defined(CONFIG_BLE_MESH_ESP32C6_DEV)
 extern int r_esp_ble_ll_set_public_addr(const uint8_t *addr);
@@ -126,8 +120,6 @@ int ble_mesh_provision(uint16_t addr);
 void bt_mesh_set_seq(uint32_t seq);
 
 void ble_mesh_set_topology(topology_t type);
-
-void reset_address_table();
 
 void send_to_surrounding_nodes();
 

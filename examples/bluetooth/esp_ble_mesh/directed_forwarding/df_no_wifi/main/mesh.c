@@ -19,17 +19,17 @@ char bda_whitelist[15][18];
 int bda_whitelist_len = 0;
 
 // List of addresses reachable by the device (launch test in web view)
-int *reachable_addresses = NULL;
-int reachable_count = 0;
+// int *reachable_addresses = NULL;
+// int reachable_count = 0;
 
 // Last 20 messages received/sent in the generic onoff model
-char *onoff_msgs[20];
-int onoff_msgs_len = 0;
+// char *onoff_msgs[20];
+// int onoff_msgs_len = 0;
 
 // Our forwarding table for the web server, since we cant access the real one
-forwarding_table_t *fw_table = NULL;
+// forwarding_table_t *fw_table = NULL;
 
-address_table_t *table;
+// address_table_t *table;
 
 // Configure GEN_ONOFF Client
 static esp_ble_mesh_client_t onoff_client;
@@ -61,8 +61,8 @@ static esp_ble_mesh_df_srv_t directed_forwarding_server = {
     .directed_relay_retransmit = ESP_BLE_MESH_TRANSMIT(3, 100),
     .default_rssi_threshold = (-89),
     .rssi_margin = 1,
-    .directed_node_paths = 20,
-    .directed_relay_paths = 20,
+    .directed_node_paths = 60,
+    .directed_relay_paths = 60,
 #if defined(CONFIG_BLE_MESH_GATT_PROXY_SERVER)
     .directed_proxy_paths = 20,
 #else
@@ -137,6 +137,7 @@ static esp_ble_mesh_prov_t provision = {
 
 // Reachable addresses test functions
 
+/*
 // Function to initialize the address table
 void init_addr_table() {
   table->size = 0;
@@ -293,7 +294,7 @@ static int remove_fw_table_entry(uint8_t forward_number,
 
   return 0;
 }
-
+*/
 void update_whitelist(char remote_bda[18]) {
   struct bt_mesh_white_list wl;
   wl.add_remove = BLE_MESH_WHITELIST_ADD;
@@ -375,9 +376,8 @@ void remove_whitelist(uint16_t index) {
 
   if (bda_whitelist_len == 0) {
     bt_mesh_test_start_scanning(false);
-  }
-  else{
-      bt_mesh_test_start_scanning(true);
+  } else {
+    bt_mesh_test_start_scanning(true);
   }
 }
 
@@ -416,25 +416,6 @@ static void example_change_led_state(esp_ble_mesh_model_t *model,
   uint16_t primary_addr = esp_ble_mesh_get_primary_element_address();
   uint8_t elem_count = esp_ble_mesh_get_element_count();
   uint8_t i;
-
-  if (onoff_msgs_len >= 20) {
-    onoff_msgs_len = 0;
-  }
-
-  if (onoff_msgs[onoff_msgs_len] == NULL) {
-    onoff_msgs[onoff_msgs_len] = (char *)malloc(20);
-  }
-
-  if (ctx->recv_cred == ESP_BLE_MESH_DIRECTED_CRED) {
-    snprintf(onoff_msgs[onoff_msgs_len], 20, "DF 0x%04X -> 0x%04X", ctx->addr,
-             ctx->recv_dst);
-
-  } else {
-    snprintf(onoff_msgs[onoff_msgs_len], 20, "MF 0x%04X -> 0x%04X", ctx->addr,
-             ctx->recv_dst);
-  }
-
-  onoff_msgs_len++;
 
   if (ESP_BLE_MESH_ADDR_IS_UNICAST(ctx->recv_dst)) {
     for (i = 0; i < elem_count; i++) {
@@ -679,7 +660,7 @@ static void example_ble_mesh_generic_client_cb(
                param->status_cb.onoff_status.present_onoff);
       uint16_t src_addr = param->params->ctx.addr;
       ESP_LOGW(TAG, "NODE 0x%x IS REACHABLE", src_addr);
-      update_address_table(src_addr, true);
+      // update_address_table(src_addr, true);
     }
     break;
   case ESP_BLE_MESH_GENERIC_CLIENT_PUBLISH_EVT:
@@ -805,7 +786,6 @@ static void example_ble_mesh_directed_forwarding_server_cb(
       ESP_LOGI(TAG, "Established a path from 0x%04x to 0x%04x",
                path_origin.range_start, path_target.range_start);
 
-      push_fw_entry(change);
       if (path_target.range_start == unicast_addr) {
         blink(YELLOW);
       } else {
@@ -823,9 +803,10 @@ static void example_ble_mesh_directed_forwarding_server_cb(
       ESP_LOGI(TAG, "Remove a path from 0x%04x to 0x%04x",
                path_origin.range_start, path_target.range_start);
 
-      remove_fw_table_entry(
+      /*remove_fw_table_entry(
           change.df_table_info.df_table_entry_add_remove.forward_number,
           path_origin);
+          */
 
     } break;
     default:
@@ -847,9 +828,6 @@ void example_ble_mesh_send_gen_onoff_set(uint8_t by_df, uint16_t unicast,
 
   if (by_df) {
     common.ctx.send_tag |= ESP_BLE_MESH_TAG_USE_DIRECTED;
-    if (unicast != 0xFFFF) {
-      update_address_table(unicast, 0);
-    }
   }
 
   ESP_LOGI(TAG, "Will send a message to node(0x%04x) with %s", unicast,
@@ -1135,8 +1113,6 @@ esp_err_t ble_mesh_init(void) {
     return err;
   }
 
-  table = malloc(sizeof(address_table_t));
-  init_addr_table();
   ble_mesh_provision(unicast_addr);
   ble_mesh_set_topology(GRID);
 

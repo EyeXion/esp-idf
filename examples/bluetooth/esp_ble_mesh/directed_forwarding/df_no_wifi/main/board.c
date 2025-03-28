@@ -9,6 +9,7 @@
 
 #include "board.h"
 #include "driver/gpio.h"
+#include "driver/ledc.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -66,6 +67,7 @@ static void set_led() {
   gpio_set_level(BLINK_GPIO, s_led_state);
 }
 
+//replace C7 by C6 below if rgb led on board !
 #elif defined(CONFIG_BLE_MESH_ESP32C6_DEV)
 #define BLINK_GPIO GPIO_NUM_8
 #define BUTTON_IO_NUM GPIO_NUM_9
@@ -112,6 +114,117 @@ static void set_led(void) {
   led_strip_set_pixel(led_strip, 0, GET_RED(current_color),
                       GET_GREEN(current_color), GET_BLUE(current_color));
   led_strip_refresh(led_strip);
+}
+
+#else
+
+#define BUTTON_IO_NUM GPIO_NUM_9
+
+#define RED_GPIO GPIO_NUM_4  // Change to your Red LED pin
+#define GREEN_GPIO GPIO_NUM_5 // Change to your Green LED pin
+#define BLUE_GPIO GPIO_NUM_6  // Change to your Blue LED pin
+
+#define COMMON_ANODE 0 // Set to 1 for common anode, 0 for common cathode
+
+#define LEDC_TIMER LEDC_TIMER_0
+#define LEDC_MODE LEDC_LOW_SPEED_MODE
+#define LEDC_OUTPUT_IO_RED (RED_GPIO)     // Define the output GPIO
+#define LEDC_OUTPUT_IO_GREEN (GREEN_GPIO) // Define the output GPIO
+#define LEDC_OUTPUT_IO_BLUE (BLUE_GPIO)   // Define the output GPIO
+#define LEDC_CHANNEL_RED LEDC_CHANNEL_0
+#define LEDC_CHANNEL_GREEN LEDC_CHANNEL_1
+#define LEDC_CHANNEL_BLUE LEDC_CHANNEL_2
+#define LEDC_DUTY_RES LEDC_TIMER_8_BIT // Set duty resolution to 8 bits
+#define LEDC_DUTY                                                              \
+  (127) // Set duty to 50%. (255 - 127) = 128 due to COMMON_ANODE configuration
+#define LEDC_FREQUENCY (5000) // Frequency in Hertz. Set frequency at 5 kHz
+
+static void _set_led_color(uint8_t red, uint8_t green, uint8_t blue) {
+  uint32_t red_duty, green_duty, blue_duty;
+
+  if (COMMON_ANODE) {
+    red_duty = 255 - red;
+    green_duty = 255 - green;
+    blue_duty = 255 - blue;
+  } else {
+    red_duty = red;
+    green_duty = green;
+    blue_duty = blue;
+  }
+
+  ESP_ERROR_CHECK(ledc_set_duty(LEDC_MODE, LEDC_CHANNEL_RED, red_duty));
+  ESP_ERROR_CHECK(ledc_update_duty(LEDC_MODE, LEDC_CHANNEL_RED));
+
+  ESP_ERROR_CHECK(ledc_set_duty(LEDC_MODE, LEDC_CHANNEL_GREEN, green_duty));
+  ESP_ERROR_CHECK(ledc_update_duty(LEDC_MODE, LEDC_CHANNEL_GREEN));
+
+  ESP_ERROR_CHECK(ledc_set_duty(LEDC_MODE, LEDC_CHANNEL_BLUE, blue_duty));
+  ESP_ERROR_CHECK(ledc_update_duty(LEDC_MODE, LEDC_CHANNEL_BLUE));
+
+  ESP_LOGI(TAG, "Set color: R=%d, G=%d, B=%d (Duties: R=%lu, G=%lu, B=%lu)",
+           red, green, blue, red_duty, green_duty, blue_duty);
+}
+
+static void clear_led(void) {
+  _set_led_color(0, 0, 0);
+  s_led_state = 0; // update state
+}
+
+static void set_led(void) {
+  _set_led_color(GET_RED(current_color), GET_GREEN(current_color),
+                 GET_BLUE(current_color));
+  s_led_state = 1; // update state
+}
+
+static void blink_led(void) {
+  if (s_led_state) {
+    set_led(); // uses the current color
+  } else {
+    clear_led();
+  }
+}
+
+static void configure_led(void) {
+  // Prepare and then apply the LEDC PWM timer configuration
+  ledc_timer_config_t ledc_timer = {.speed_mode = LEDC_MODE,
+                                    .timer_num = LEDC_TIMER,
+                                    .duty_resolution = LEDC_DUTY_RES,
+                                    .freq_hz = LEDC_FREQUENCY,
+                                    .clk_cfg = LEDC_AUTO_CLK};
+  ESP_ERROR_CHECK(ledc_timer_config(&ledc_timer));
+
+  // Prepare and then apply the LEDC PWM channel configuration for RED
+  ledc_channel_config_t ledc_channel_red = {.speed_mode = LEDC_MODE,
+                                            .channel = LEDC_CHANNEL_RED,
+                                            .timer_sel = LEDC_TIMER,
+                                            .intr_type = LEDC_INTR_DISABLE,
+                                            .gpio_num = LEDC_OUTPUT_IO_RED,
+                                            .duty = 0, // Start with LED off
+                                            .hpoint = 0};
+  ESP_ERROR_CHECK(ledc_channel_config(&ledc_channel_red));
+
+  // Prepare and then apply the LEDC PWM channel configuration for GREEN
+  ledc_channel_config_t ledc_channel_green = {.speed_mode = LEDC_MODE,
+                                              .channel = LEDC_CHANNEL_GREEN,
+                                              .timer_sel = LEDC_TIMER,
+                                              .intr_type = LEDC_INTR_DISABLE,
+                                              .gpio_num = LEDC_OUTPUT_IO_GREEN,
+                                              .duty = 0, // Start with LED off
+                                              .hpoint = 0};
+  ESP_ERROR_CHECK(ledc_channel_config(&ledc_channel_green));
+
+  // Prepare and then apply the LEDC PWM channel configuration for BLUE
+  ledc_channel_config_t ledc_channel_blue = {.speed_mode = LEDC_MODE,
+                                             .channel = LEDC_CHANNEL_BLUE,
+                                             .timer_sel = LEDC_TIMER,
+                                             .intr_type = LEDC_INTR_DISABLE,
+                                             .gpio_num = LEDC_OUTPUT_IO_BLUE,
+                                             .duty = 0, // Start with LED off
+                                             .hpoint = 0};
+  ESP_ERROR_CHECK(ledc_channel_config(&ledc_channel_blue));
+  clear_led();
+
+  ESP_LOGI(TAG, "LED configured");
 }
 
 #endif
@@ -237,8 +350,8 @@ void blink(uint32_t color) {
       return;
     }
   }
-  BaseType_t res =
-      xTaskCreate(blink_task, "blink", 2048, (void *)c, 10, &my_task_control.handle);
+  BaseType_t res = xTaskCreate(blink_task, "blink", 2048, (void *)c, 10,
+                               &my_task_control.handle);
   if (res != pdPASS) {
     ESP_LOGE(TAG, "Failed to create task.");
     my_task_control.handle = NULL; // Ensure handle is NULL on failure
