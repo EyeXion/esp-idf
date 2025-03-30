@@ -99,20 +99,35 @@ static void generate_web_page_header(void) {
   // blink
 
   char blink_button[] = "<a href='/blink'><button>LED BLINK</button></a>";
-  char auto_test_button[] = "<a href='/auto_test'><button>AUTO_TEST</button></a>";
+  char sec_beacon_button[] =
+      "<a href='/sec_net_beacon'><button>SEND SEC NET BEACON</button></a>";
+  char auto_test_button[] =
+      "<a href='/auto_test'><button>AUTO_TEST</button></a>";
+
+  char net_key_update_form[] =
+      "<form action='/net_key_update' method='get'>"
+      "<label for='net'>Net Key Update</label>"
+      "<input type='text' id='net' name='dest' value='0'>"
+      "<button type='submit' formaction='/net_key_update_df'>Net Key Update "
+      "(DF)</button>"
+      "<button type='submit' formaction='/net_key_update_mf'>Net Key Update "
+      "(MF)</button>"
+      "</form>";
 
   // assemble
-  int web_page_header_len = strlen(unicast_addr_html) + strlen(seq_num_form) +
-                            strlen(provisioning_form) + strlen(onoff_form) +
-                            strlen(wl_form) + strlen(topology_form) +
-                            strlen(blink_button) + strlen(auto_test_button);
+  int web_page_header_len =
+      strlen(unicast_addr_html) + strlen(seq_num_form) +
+      strlen(provisioning_form) + strlen(onoff_form) + strlen(wl_form) +
+      strlen(topology_form) + strlen(blink_button) + strlen(auto_test_button) +
+      strlen(net_key_update_form) + strlen(sec_beacon_button);
   if (web_page_header == NULL) {
     web_page_header = (char *)malloc(web_page_header_len + 1);
   }
 
-  snprintf(web_page_header, web_page_header_len + 1, "%s%s%s%s%s%s%s%s",
+  snprintf(web_page_header, web_page_header_len + 1, "%s%s%s%s%s%s%s%s%s%s",
            unicast_addr_html, provisioning_form, seq_num_form, onoff_form,
-           wl_form, topology_form, blink_button, auto_test_button);
+           wl_form, topology_form, blink_button, sec_beacon_button,
+           auto_test_button, net_key_update_form);
 }
 
 static char *get_main_page(void) {
@@ -561,6 +576,24 @@ static const httpd_uri_t blink_get = {.uri = "/blink",
                                       .handler = blink_get_handler,
                                       .user_ctx = 0};
 
+static esp_err_t sec_net_beacon_get_handler(httpd_req_t *req) {
+  send_secure_net_beacon();
+
+  ESP_LOGI(TAG, "Redirecting to hello page after sec net beacon");
+  httpd_resp_set_status(req, "302 Temporary Redirect");
+  // Redirect to the "/" root directory
+  httpd_resp_set_hdr(req, "Location", "/");
+  httpd_resp_send(req, "Redirect to hello page after sec_net_beacon",
+                  HTTPD_RESP_USE_STRLEN);
+
+  return ESP_OK;
+}
+
+static const httpd_uri_t sec_net_beacon_get = {.uri = "/sec_net_beacon",
+                                      .method = HTTP_GET,
+                                      .handler = sec_net_beacon_get_handler,
+                                      .user_ctx = 0};
+
 static esp_err_t auto_test_get_handler(httpd_req_t *req) {
 
   ESP_LOGI(TAG, "Redirecting to hello page after auto_test");
@@ -671,6 +704,88 @@ static const httpd_uri_t onoff_mf = {.uri = "/onoff_mf",
                                      /* Let's pass response string in user
                                       * context to demonstrate it's usage */
                                      .user_ctx = 0};
+
+/* An HTTP GET handler */
+static esp_err_t net_key_update_mf_get_handler(httpd_req_t *req) {
+  char *buf;
+  size_t buf_len;
+
+  /* Read URL query string length and allocate memory for length + 1,
+   * extra byte for null termination */
+  uint16_t destination = 0x1;
+  buf_len = httpd_req_get_url_query_len(req) + 1;
+  if (buf_len > 1) {
+    buf = malloc(buf_len);
+    if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
+      ESP_LOGI(TAG, "Found URL query => %s", buf);
+      char param[32];
+      if (httpd_query_key_value(buf, "dest", param, sizeof(param)) == ESP_OK) {
+        ESP_LOGI(TAG, "Found URL query parameter => destination=%s", param);
+        destination = (uint16_t)strtol(param, NULL, 16);
+      }
+    }
+    free(buf);
+  }
+  example_ble_send_config_net_key_update(false, destination);
+
+  ESP_LOGI(TAG, "Redirecting to hello page after net_key_update_mf");
+  httpd_resp_set_status(req, "302 Temporary Redirect");
+  // Redirect to the "/" root directory
+  httpd_resp_set_hdr(req, "Location", "/");
+  httpd_resp_send(req, "Redirect to hello page after net key mf update sent",
+                  HTTPD_RESP_USE_STRLEN);
+
+  return ESP_OK;
+}
+
+static const httpd_uri_t net_key_update_mf = {
+    .uri = "/net_key_update_mf",
+    .method = HTTP_GET,
+    .handler = net_key_update_mf_get_handler,
+    /* Let's pass response string in user
+     * context to demonstrate it's usage */
+    .user_ctx = 0};
+
+/* An HTTP GET handler */
+static esp_err_t net_key_update_df_get_handler(httpd_req_t *req) {
+  char *buf;
+  size_t buf_len;
+
+  /* Read URL query string length and allocate memory for length + 1,
+   * extra byte for null termination */
+  uint16_t destination = 0x1;
+  buf_len = httpd_req_get_url_query_len(req) + 1;
+  if (buf_len > 1) {
+    buf = malloc(buf_len);
+    if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
+      ESP_LOGI(TAG, "Found URL query => %s", buf);
+      char param[32];
+      if (httpd_query_key_value(buf, "dest", param, sizeof(param)) == ESP_OK) {
+        ESP_LOGI(TAG, "Found URL query parameter => destination=%s", param);
+        destination = (uint16_t)strtol(param, NULL, 16);
+      }
+    }
+    free(buf);
+  }
+  example_ble_send_config_net_key_update(true, destination);
+
+  ESP_LOGI(TAG, "Redirecting to hello page after net_key_update_df");
+  httpd_resp_set_status(req, "302 Temporary Redirect");
+  // Redirect to the "/" root directory
+  httpd_resp_set_hdr(req, "Location", "/");
+  httpd_resp_send(req, "Redirect to hello page after net key df update sent",
+                  HTTPD_RESP_USE_STRLEN);
+
+  return ESP_OK;
+}
+
+static const httpd_uri_t net_key_update_df = {
+    .uri = "/net_key_update_df",
+    .method = HTTP_GET,
+    .handler = net_key_update_df_get_handler,
+    /* Let's pass response string in user
+     * context to demonstrate it's usage */
+    .user_ctx = 0};
 
 /* An HTTP GET handler */
 static esp_err_t add_wl_get_handler(httpd_req_t *req) {
@@ -840,7 +955,7 @@ esp_err_t http_404_error_handler(httpd_req_t *req, httpd_err_code_t err) {
 httpd_handle_t start_webserver(void) {
   httpd_handle_t server = NULL;
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-  config.max_uri_handlers = 15;
+  config.max_uri_handlers = 20;
 
   // Start the httpd server
   ESP_LOGI(TAG, "Starting server on port: '%d'", config.server_port);
@@ -860,6 +975,9 @@ httpd_handle_t start_webserver(void) {
     httpd_register_uri_handler(server, &reset_reachable);
     httpd_register_uri_handler(server, &blink_get);
     httpd_register_uri_handler(server, &auto_test);
+    httpd_register_uri_handler(server, &net_key_update_mf);
+    httpd_register_uri_handler(server, &net_key_update_df);
+    httpd_register_uri_handler(server, &sec_net_beacon_get);
     return server;
   }
 

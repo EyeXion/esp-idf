@@ -31,12 +31,17 @@ forwarding_table_t *fw_table = NULL;
 
 address_table_t *table;
 
+// New key for net key refresh
+const uint8_t new_net_key[16] = {0xef, 0xb2, 0x25, 0x5e, 0x64, 0x22,
+                                 0xd3, 0x30, 0x08, 0x8e, 0x09, 0xbb,
+                                 0x01, 0x5e, 0xd7, 0x07};
+
 // Configure GEN_ONOFF Client
 static esp_ble_mesh_client_t onoff_client;
 
 static esp_ble_mesh_client_t directed_forwarding_client;
 
-//static esp_ble_mesh_client_t config_client;
+static esp_ble_mesh_client_t config_client;
 
 static esp_ble_mesh_cfg_srv_t config_server = {
     /* 3 transmissions with 20ms interval */
@@ -95,7 +100,7 @@ static esp_ble_mesh_gen_onoff_srv_t onoff_server_0 = {
 
 static esp_ble_mesh_model_t root_models[] = {
     ESP_BLE_MESH_MODEL_CFG_SRV(&config_server),
-    //ESP_BLE_MESH_MODEL_CFG_CLI(&config_client),
+    ESP_BLE_MESH_MODEL_CFG_CLI(&config_client),
 #if CONFIG_BLE_MESH_DF_SRV
     ESP_BLE_MESH_MODEL_DF_SRV(&directed_forwarding_server),
     ESP_BLE_MESH_MODEL_DF_CLI(&directed_forwarding_client),
@@ -401,6 +406,24 @@ example_ble_mesh_set_msg_common(esp_ble_mesh_client_common_param_t *common,
   return ESP_OK;
 }
 
+static esp_err_t example_ble_mesh_set_msg_common_bis(
+    bt_mesh_client_common_param_t *common, uint16_t unicast,
+    esp_ble_mesh_model_t *model, uint32_t opcode) {
+  if (!common || !unicast || !model) {
+    return ESP_ERR_INVALID_ARG;
+  }
+
+  common->opcode = opcode;
+  common->model = (struct bt_mesh_model *)model;
+  common->ctx.net_idx = 0;
+  common->ctx.app_idx = 0;
+  common->ctx.addr = unicast;
+  common->ctx.send_ttl = MSG_SEND_TTL;
+  common->msg_timeout = MSG_TIMEOUT;
+
+  return ESP_OK;
+}
+
 static void prov_complete(uint16_t net_idx, uint16_t addr, uint8_t flags,
                           uint32_t iv_index) {
   ESP_LOGI(TAG, "net_idx: 0x%04x, addr: 0x%04x", net_idx, addr);
@@ -590,18 +613,12 @@ example_handle_gen_onoff_msg(esp_ble_mesh_model_t *model,
   }
 }
 
-/*
 static void
 example_ble_mesh_config_client_cb(esp_ble_mesh_cfg_client_cb_event_t event,
                                   esp_ble_mesh_cfg_client_cb_param_t *param) {
-  esp_ble_mesh_client_common_param_t common = {0};
-  esp_ble_mesh_node_info_t *node = NULL;
   uint32_t opcode;
-  uint16_t addr;
-  int err;
 
   opcode = param->params->opcode;
-  addr = param->params->ctx.addr;
 
   ESP_LOGI(TAG,
            "%s, error_code = 0x%02x, event = 0x%02x, addr: 0x%04x, opcode: "
@@ -615,53 +632,13 @@ example_ble_mesh_config_client_cb(esp_ble_mesh_cfg_client_cb_event_t event,
   }
 
   switch (event) {
-  case ESP_BLE_MESH_CFG_CLIENT_TIMEOUT_EVT:
+  case ESP_BLE_MESH_CFG_CLIENT_PUBLISH_EVT:
     switch (opcode) {
-    case ESP_BLE_MESH_MODEL_OP_COMPOSITION_DATA_GET: {
-      esp_ble_mesh_cfg_client_get_state_t get_state = {0};
-      example_ble_mesh_set_msg_common(
-          &common, node, config_client.model,
-          ESP_BLE_MESH_MODEL_OP_COMPOSITION_DATA_GET);
-      get_state.comp_data_get.page = COMP_DATA_PAGE_0;
-      err = esp_ble_mesh_config_client_get_state(&common, &get_state);
-      if (err) {
-        ESP_LOGE(TAG, "%s: Config Composition Data Get failed", __func__);
-        return;
-      }
+    case ESP_BLE_MESH_MODEL_OP_NET_KEY_STATUS:
+      ESP_LOGI(TAG, "NET KEY STATUS RECEIVED");
       break;
-    case ESP_BLE_MESH_MODEL_OP_NET_KEY_STATUS: {
-      ESP_LOGE(TAG, "%s: Net Key Status received from 0x%04x", );
-    } break;
-    }
-    case ESP_BLE_MESH_MODEL_OP_APP_KEY_ADD: {
-      esp_ble_mesh_cfg_client_set_state_t set_state = {0};
-      example_ble_mesh_set_msg_common(&common, node, config_client.model,
-                                      ESP_BLE_MESH_MODEL_OP_APP_KEY_ADD);
-      set_state.app_key_add.net_idx = prov_key.net_idx;
-      set_state.app_key_add.app_idx = prov_key.app_idx;
-      memcpy(set_state.app_key_add.app_key, prov_key.app_key, 16);
-      err = esp_ble_mesh_config_client_set_state(&common, &set_state);
-      if (err) {
-        ESP_LOGE(TAG, "%s: Config AppKey Add failed", __func__);
-        return;
-      }
+    case ESP_BLE_MESH_MODEL_OP_APP_KEY_STATUS:
       break;
-    }
-    case ESP_BLE_MESH_MODEL_OP_MODEL_APP_BIND: {
-      esp_ble_mesh_cfg_client_set_state_t set_state = {0};
-      example_ble_mesh_set_msg_common(&common, node, config_client.model,
-                                      ESP_BLE_MESH_MODEL_OP_MODEL_APP_BIND);
-      set_state.model_app_bind.element_addr = node->unicast;
-      set_state.model_app_bind.model_app_idx = prov_key.app_idx;
-      set_state.model_app_bind.model_id = ESP_BLE_MESH_MODEL_ID_GEN_ONOFF_SRV;
-      set_state.model_app_bind.company_id = ESP_BLE_MESH_CID_NVAL;
-      err = esp_ble_mesh_config_client_set_state(&common, &set_state);
-      if (err) {
-        ESP_LOGE(TAG, "%s: Config Model App Bind failed", __func__);
-        return;
-      }
-      break;
-    }
     default:
       break;
     }
@@ -671,7 +648,21 @@ example_ble_mesh_config_client_cb(esp_ble_mesh_cfg_client_cb_event_t event,
     break;
   }
 }
-*/
+
+void example_ble_send_config_net_key_update(uint8_t by_df, uint16_t unicast) {
+
+  bt_mesh_client_common_param_t param = {0};
+  example_ble_mesh_set_msg_common_bis(&param, unicast, config_client.model,
+                                      OP_NET_KEY_UPDATE);
+
+  bt_mesh_client_common_param_t common = {0};
+  if (by_df) {
+    param.ctx.send_tag |= ESP_BLE_MESH_TAG_USE_DIRECTED;
+    // update_address_table(unicast, 0);
+  }
+
+  bt_mesh_cfg_net_key_update(&param, 0, new_net_key);
+}
 
 static void
 example_ble_mesh_provisioning_cb(esp_ble_mesh_prov_cb_event_t event,
@@ -986,6 +977,36 @@ void send_to_surrounding_nodes() {
   }
 }
 
+static void secure_beacon_complete(int err, void *user_data) {}
+void send_secure_net_beacon() {
+  static const struct bt_mesh_send_cb send_cb = {
+      .end = secure_beacon_complete,
+  };
+  struct net_buf *buf;
+  struct bt_mesh_subnet *sub = bt_mesh_subnet_get(0);
+
+  buf = bt_mesh_adv_create(BLE_MESH_ADV_BEACON, K_NO_WAIT);
+  if (!buf) {
+    BT_ERR("Out of secure beacon buffer");
+    return;
+  }
+
+  bt_mesh_secure_beacon_create(sub, &buf->b);
+
+  /* Care should be taken here. Previously the user_data is the
+   * pointer of a subnet. When the device is a Provisioner, its
+   * subnet is created dynamically. If the corresponding subnet
+   * is removed right after the Secure Network Beacon is sent,
+   * update its "snb_sent" timestamp in secure_beacon_complete()
+   * will cause exception.
+   * Here we use the "net_idx" of the subnet instead. And in the
+   * secure_beacon_complete(), we will try to get the subnet before
+   * updating its "snb_sent" timestamp.
+   */
+  bt_mesh_adv_send(buf, BLE_MESH_TRANSMIT(0, 20), &send_cb, NET_IDX_SET(sub->net_idx));
+  net_buf_unref(buf);
+}
+
 static void
 example_ble_mesh_custom_model_cb(esp_ble_mesh_model_cb_event_t event,
                                  esp_ble_mesh_model_cb_param_t *param) {
@@ -1084,6 +1105,14 @@ int ble_mesh_provision(uint16_t addr) {
   err = bt_mesh_directed_forwarding_sub_init(sub);
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "Failed to init DF (err %d)", err);
+    return err;
+  }
+
+  err = esp_ble_mesh_node_bind_app_key_to_local_model(
+      esp_ble_mesh_get_primary_element_address(), ESP_BLE_MESH_CID_NVAL,
+      ESP_BLE_MESH_MODEL_ID_CONFIG_CLI, 0);
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "Provisioner bind local model appkey failed %d", err);
     return err;
   }
   enable_df();
@@ -1227,6 +1256,8 @@ esp_err_t ble_mesh_init(void) {
   esp_ble_mesh_register_custom_model_callback(example_ble_mesh_custom_model_cb);
   esp_ble_mesh_register_df_server_callback(
       example_ble_mesh_directed_forwarding_server_cb);
+  esp_ble_mesh_register_config_client_callback(
+      example_ble_mesh_config_client_cb);
 
   err = esp_ble_mesh_init(&provision, &composition);
   if (err != ESP_OK) {

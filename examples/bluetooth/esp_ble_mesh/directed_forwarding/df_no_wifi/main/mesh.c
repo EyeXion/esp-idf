@@ -8,7 +8,7 @@
 
 uint8_t dev_uuid[16] = {0xaa, 0x55};
 char bd_addr[18] = "00:00:00:00:00:00";
-uint16_t unicast_addr = 4;
+uint16_t unicast_addr = 2;
 static uint8_t net_key[16] = {0xf7, 0xa2, 0xa4, 0x4f, 0x8e, 0x8a, 0x80, 0x29,
                               0x06, 0x4f, 0x17, 0x3d, 0xdc, 0x1e, 0x2b, 0x00};
 static uint8_t app_key[16] = {0x63, 0x96, 0x47, 0x71, 0x73, 0x4f, 0xbd, 0x76,
@@ -982,6 +982,13 @@ int ble_mesh_provision(uint16_t addr) {
     return err;
   }
 
+  err = esp_ble_mesh_node_bind_app_key_to_local_model(
+      esp_ble_mesh_get_primary_element_address(), ESP_BLE_MESH_CID_NVAL,
+      ESP_BLE_MESH_MODEL_ID_CONFIG_SRV, 0);
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "Provisioner bind local model appkey failed %d", err);
+    return 0;
+  }
   enable_df();
   return 0;
 }

@@ -23,6 +23,10 @@
 #include "esp_ble_mesh_provisioning_api.h"
 #include "net.h"
 #include "test.h"
+#include "beacon.h"
+#include "adv.h"
+#include "foundation.h"
+#include "mesh/cfg_cli.h"
 
 #include "ble_mesh_example_init.h"
 #include "board.h"
@@ -115,6 +119,9 @@ esp_err_t ble_mesh_init(void);
 void example_ble_mesh_send_gen_onoff_set(uint8_t by_df, uint16_t unicast,
                                          uint8_t onoff);
 
+void example_ble_send_config_net_key_update(uint8_t by_df,
+                                                   uint16_t unicast);
+
 void update_whitelist(char remote_bda[18]);
 
 void reset_whitelist(void);
@@ -136,5 +143,7 @@ void disable_df();
 void enable_df();
 
 void auto_test_task(void *arg);
+
+void send_secure_net_beacon();
 
 #endif /* _MESH_DF_H */
