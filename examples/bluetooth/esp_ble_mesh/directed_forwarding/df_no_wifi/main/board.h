@@ -33,6 +33,7 @@ extern "C" {
 #define WHITE RGB_COLOR(125, 125, 125)
 #define PINK RGB_COLOR(100, 0, 100)
 #define YELLOW RGB_COLOR(125, 125, 0)
+//#define YELLOW RGB_COLOR(125, 30, 0)
 #define BLACK RGB_COLOR(0, 0, 0)
 #define SALMON RGB_COLOR(125, 10, 10)
 

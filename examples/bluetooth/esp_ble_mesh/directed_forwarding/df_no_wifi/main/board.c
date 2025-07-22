@@ -139,6 +139,10 @@ static void set_led(void) {
   (127) // Set duty to 50%. (255 - 127) = 128 due to COMMON_ANODE configuration
 #define LEDC_FREQUENCY (5000) // Frequency in Hertz. Set frequency at 5 kHz
 
+#undef SALMON
+
+#define SALMON RGB_COLOR(200, 10, 10)
+
 static void _set_led_color(uint8_t red, uint8_t green, uint8_t blue) {
   uint32_t red_duty, green_duty, blue_duty;
 
@@ -237,6 +241,7 @@ static void configure_led(void) {
 // BLINK TURQUOISE : INIT TEST REACH
 // BLINK YELLOW : PATH CREATED, TARGET
 // BLINK PINK : PATH CREATED, RELAY
+// BLINK GREEN : RECEIVED NEW NET KEY
 
 static void button_tap_cb(void *arg) {
   if (current_color == RED) {

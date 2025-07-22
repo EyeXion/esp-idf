@@ -712,7 +712,7 @@ static esp_err_t net_key_update_mf_get_handler(httpd_req_t *req) {
 
   /* Read URL query string length and allocate memory for length + 1,
    * extra byte for null termination */
-  uint16_t destination = 0x1;
+  uint16_t destination = 0x0;
   buf_len = httpd_req_get_url_query_len(req) + 1;
   if (buf_len > 1) {
     buf = malloc(buf_len);
@@ -753,7 +753,7 @@ static esp_err_t net_key_update_df_get_handler(httpd_req_t *req) {
 
   /* Read URL query string length and allocate memory for length + 1,
    * extra byte for null termination */
-  uint16_t destination = 0x1;
+  uint16_t destination = 0x0;
   buf_len = httpd_req_get_url_query_len(req) + 1;
   if (buf_len > 1) {
     buf = malloc(buf_len);

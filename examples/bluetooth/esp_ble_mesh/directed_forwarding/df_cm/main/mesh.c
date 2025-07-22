@@ -651,17 +651,30 @@ example_ble_mesh_config_client_cb(esp_ble_mesh_cfg_client_cb_event_t event,
 
 void example_ble_send_config_net_key_update(uint8_t by_df, uint16_t unicast) {
 
-  bt_mesh_client_common_param_t param = {0};
-  example_ble_mesh_set_msg_common_bis(&param, unicast, config_client.model,
-                                      OP_NET_KEY_UPDATE);
+  // If unicast address is 0, key_refresh for all nodew betwwen 0x01 0x19
+  // (except us)
+  if (unicast == 0) {
+    for (int addr = 1; addr < 0x1A; addr++) {
+      if (addr != unicast_addr) {
+        example_ble_send_config_net_key_update(by_df, addr);
+        vTaskDelay(5000 / portTICK_PERIOD_MS);
+      }
+    }
+  } else {
 
-  bt_mesh_client_common_param_t common = {0};
-  if (by_df) {
-    param.ctx.send_tag |= ESP_BLE_MESH_TAG_USE_DIRECTED;
-    // update_address_table(unicast, 0);
+
+    set_number_displayed(unicast);
+    bt_mesh_client_common_param_t param = {0};
+    example_ble_mesh_set_msg_common_bis(&param, unicast, config_client.model,
+                                        OP_NET_KEY_UPDATE);
+
+    if (by_df) {
+      param.ctx.send_tag |= ESP_BLE_MESH_TAG_USE_DIRECTED;
+      // update_address_table(unicast, 0);
+    }
+
+    bt_mesh_cfg_net_key_update(&param, 0, new_net_key);
   }
-
-  bt_mesh_cfg_net_key_update(&param, 0, new_net_key);
 }
 
 static void
@@ -1003,7 +1016,8 @@ void send_secure_net_beacon() {
    * secure_beacon_complete(), we will try to get the subnet before
    * updating its "snb_sent" timestamp.
    */
-  bt_mesh_adv_send(buf, BLE_MESH_TRANSMIT(0, 20), &send_cb, NET_IDX_SET(sub->net_idx));
+  bt_mesh_adv_send(buf, BLE_MESH_TRANSMIT(0, 20), &send_cb,
+                   NET_IDX_SET(sub->net_idx));
   net_buf_unref(buf);
 }
 
@@ -1071,8 +1085,7 @@ int ble_mesh_provision(uint16_t addr) {
   // if unicast addr is 0, normal provisioning
   if (addr == 0) {
     err = esp_ble_mesh_node_prov_enable(
-        (esp_ble_mesh_prov_bearer_t)(ESP_BLE_MESH_PROV_ADV |
-                                     ESP_BLE_MESH_PROV_GATT));
+        (esp_ble_mesh_prov_bearer_t)(ESP_BLE_MESH_PROV_ADV));
   }
 
   else {
