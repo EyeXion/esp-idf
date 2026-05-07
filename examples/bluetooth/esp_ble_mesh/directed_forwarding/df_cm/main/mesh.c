@@ -1280,8 +1280,8 @@ esp_err_t ble_mesh_init(void) {
 
   table = malloc(sizeof(address_table_t));
   init_addr_table();
-  // ble_mesh_provision(unicast_addr);
-  // ble_mesh_set_topology(GRID);
+  //ble_mesh_provision(unicast_addr);
+  //ble_mesh_set_topology(GRID);
 
   return err;
 }

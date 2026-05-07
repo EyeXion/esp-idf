@@ -35,6 +35,16 @@ void app_main(void) {
     return;
   }
 
+  nvs_handle_t handle;
+  err = nvs_open("config", NVS_READONLY, &handle);
+  if (err == ESP_OK) {
+    err = nvs_get_u16(handle, "unicast_addr", &unicast_addr);
+    if (err != ESP_OK) {
+        // Key not found, keep default 0
+    }
+    nvs_close(handle);
+  }
+
   ble_mesh_get_dev_uuid(dev_uuid);
 
   ESP_LOG_BUFFER_HEX(TAG ":bd address: ", dev_uuid + 2, BD_ADDR_LEN);
