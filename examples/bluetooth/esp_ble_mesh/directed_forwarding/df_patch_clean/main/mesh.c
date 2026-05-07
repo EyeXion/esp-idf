@@ -164,66 +164,6 @@ static void get_self_uar(uint16_t *addr, uint8_t *length)
   *length = composition.element_count; 
 }
 
-// parcours des pointers qui apparaissent dans la table de routage pour savoir ce qu'il y a dedans.
-// j'évite les doubles comme y'en a qui apparaissent... edit : c'était des listes doublement chainées mdr
-static void probe_pointed_data(const uint8_t *base, size_t span)
-{
-  uint32_t seen[16] = {0};
-  int seen_n = 0;
-
-  for (size_t off = 0; off + 4 <= span; off += 4)
-  {
-    uint32_t v;
-    memcpy(&v, base + off, 4);
-    if (!looks_like_heap_ptr(v))
-      continue;
-
-    bool dup = false;
-    for (int k = 0; k < seen_n; k++)
-      if (seen[k] == v)
-      {
-        dup = true;
-        break;
-      }
-    if (dup)
-      continue;
-    if (seen_n < (int)(sizeof(seen) / sizeof(seen[0])))
-      seen[seen_n++] = v;
-
-    ESP_LOGI(TAG, "  ptr@+0x%02x -> 0x%08" PRIx32 ":",
-             (unsigned)off, v);
-    hexdump((const void *)(uintptr_t)v, 32);
-  }
-}
-
-void fw_table_probe(void)
-{
-  struct bt_mesh_subnet *sub = bt_mesh_subnet_get(0);
-  if (!sub)
-  {
-    ESP_LOGW(TAG, "fw_table_probe: no subnet, t'as foutu quoi Elies ?");
-    return;
-  }
-
-  sys_slist_t *entries = bt_mesh_ext_sub_get_fwd_table_entries(sub);
-  bt_mesh_mutex_t *mtx = bt_mesh_ext_sub_get_fwd_table_mutex(sub);
-
-  bt_mesh_mutex_lock(mtx);
-
-  sys_snode_t *node;
-  int i = 0;
-  SYS_SLIST_FOR_EACH_NODE(entries, node)
-  {
-    ESP_LOGI(TAG, "entry[%d] node_ptr=%p", i, (void *)node);
-    hexdump(node, 96);
-    probe_pointed_data((const uint8_t *)node, 96);
-    i++;
-  }
-  ESP_LOGI(TAG, "total entries: %d", i);
-
-  bt_mesh_mutex_unlock(mtx);
-}
-
 uint16_t fw_dep_addr(const fw_dep_node_t *d) { return d->uar_enc >> 1; }
 uint8_t fw_dep_len(const fw_dep_node_t *d)
 {
@@ -1716,7 +1656,7 @@ void disable_df()
   struct bt_mesh_subnet *sub = bt_mesh_subnet_get(0);
   if (!sub)
   {
-    ESP_LOGW(TAG, "disable_df: no subnet, t'as foutu quoi Elies ?");
+    ESP_LOGW(TAG, "disable_df: no subnet ?");
     return;
   }
   bt_mesh_ext_sub_set_directed_forwarding(sub, 0);

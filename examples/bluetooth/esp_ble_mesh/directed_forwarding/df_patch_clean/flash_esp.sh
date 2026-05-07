@@ -1,3 +1,9 @@
+#!/bin/bash
+
+if (( $# < 2 )); then
+    >&2 echo "Usage: ./flash_esp.py <ACM_PORT_NB> <NODE_ADDR>"
+    exit 1
+fi
 
 PORT=$1
 ADDR=$2
